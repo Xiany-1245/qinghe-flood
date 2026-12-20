@@ -17,6 +17,10 @@
     <packaging>pom</packaging>
     <name>青河流域洪水预报系统</name>
 
+    <modules>
+        <module>flood-engine</module>
+    </modules>
+
     <properties>
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
