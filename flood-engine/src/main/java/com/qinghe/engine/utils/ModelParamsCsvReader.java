@@ -1,11 +1,10 @@
 package com.qinghe.engine.utils;
 
 import com.qinghe.engine.pojo.ModelParams;
-import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
-import org.apache.commons.csv.DuplicateHeaderMode;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -16,13 +15,6 @@ import java.util.List;
 import java.util.Map;
 
 public final class ModelParamsCsvReader {
-
-    private static final CSVFormat FORMAT = CSVFormat.DEFAULT.builder()
-            .setHeader()
-            .setSkipHeaderRecord(true)
-            .setTrim(true)
-            .setDuplicateHeaderMode(DuplicateHeaderMode.DISALLOW)
-            .get();
 
     private ModelParamsCsvReader() {
     }
@@ -37,12 +29,8 @@ public final class ModelParamsCsvReader {
     }
 
     public static Map<String, ParameterRange> readRanges(Path file) throws IOException {
-        String csv = Files.readString(file);
-        if (csv.startsWith("\uFEFF")) {
-            csv = csv.substring(1);
-        }
-
-        try (CSVParser parser = CSVParser.parse(csv, FORMAT)) {
+        try (BufferedReader reader = Files.newBufferedReader(file);
+             CSVParser parser = CsvSupport.parse(reader)) {
             for (String column : List.of("参数", "参考范围", "参数值")) {
                 if (!parser.getHeaderNames().contains(column)) {
                     throw new IOException("表头缺少列：" + column);
@@ -52,9 +40,7 @@ public final class ModelParamsCsvReader {
             Map<String, ParameterRange> ranges = new LinkedHashMap<>();
             for (CSVRecord row : parser) {
                 long line = row.getRecordNumber() + 1;
-                if (!row.isConsistent()) {
-                    throw new IOException("第 " + line + " 行列数与表头不一致");
-                }
+                CsvSupport.checkColumns(row);
                 String name = row.get("参数");
                 if (name.isBlank()) {
                     throw new IOException("第 " + line + " 行参数名为空");
@@ -76,33 +62,18 @@ public final class ModelParamsCsvReader {
         if (bounds.length != 2) {
             throw new IOException(name + " 参考范围格式错误：" + range);
         }
-        double min = number(bounds[0], name + " 参考范围下限");
-        double max = number(bounds[1], name + " 参考范围上限");
+        double min = CsvSupport.number(bounds[0], name + " 参考范围下限");
+        double max = CsvSupport.number(bounds[1], name + " 参考范围上限");
         if (min > max) {
             throw new IOException(name + " 参考范围下限大于上限：" + range);
         }
 
-        double value = number(row.get("参数值"), name + " 参数值");
+        double value = CsvSupport.number(row.get("参数值"), name + " 参数值");
         if (value < min || value > max) {
             throw new IOException(name + " 初值 " + value + " 超出参考范围 " + range);
         }
         return new ParameterRange(min, max, value, row.isMapped("含义") ? row.get("含义") : "",
                 row.isMapped("单位") ? row.get("单位") : "");
-    }
-
-    private static double number(String text, String field) throws IOException {
-        if (text.isBlank()) {
-            throw new IOException(field + "不能为空");
-        }
-        try {
-            double value = Double.parseDouble(text);
-            if (!Double.isFinite(value)) {
-                throw new IOException(field + "不是有限数：" + text);
-            }
-            return value;
-        } catch (NumberFormatException e) {
-            throw new IOException(field + "格式错误：" + text, e);
-        }
     }
 
     public static ModelParams toParams(Map<String, Double> source) throws IOException {

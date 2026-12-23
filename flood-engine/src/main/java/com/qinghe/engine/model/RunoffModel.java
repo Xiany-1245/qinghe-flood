@@ -10,33 +10,28 @@ public final class RunoffModel {
     }
 
     public static RunoffResult calculate(EvaporationResult evaporation, ModelParams params) {
+        ModelValidator.nonNegative(evaporation.getW0(), "期初蓄水量");
+        ModelValidator.finite(evaporation.getPe(), "净雨量");
+        ModelValidator.capacities(params);
+        ModelValidator.runoff(params);
+        return step(evaporation, params);
+    }
+
+    static RunoffResult step(EvaporationResult evaporation, ModelParams params) {
         double w0 = evaporation.getW0();
         double pe = evaporation.getPe();
-        if (!Double.isFinite(w0) || w0 < 0 || !Double.isFinite(pe)) {
-            throw new IllegalArgumentException("期初蓄水量或净雨量无效");
-        }
-
-        double wum = nonNegative(params.getWum(), "WUM");
-        double wlm = nonNegative(params.getWlm(), "WLM");
-        double wdm = nonNegative(params.getWdm(), "WDM");
-        double b = nonNegative(params.getB(), "B");
-        double im = nonNegative(params.getIm(), "IM");
+        double wum = params.getWum();
+        double wlm = params.getWlm();
+        double wdm = params.getWdm();
         double wm = wum + wlm + wdm;
-        if (wm == 0 || !Double.isFinite(wm * (1 + b))) {
-            throw new IllegalArgumentException("蓄水容量必须为正的有限数");
-        }
-        if (im > 1) {
-            throw new IllegalArgumentException("IM 不能超过 1");
-        }
-
         double w = Math.min(w0, wm);
         double overflow = w0 - w;
         double r = 0;
         double rim = 0;
         double fr = 0;
         if (pe > 0) {
-            r = perviousRunoff(pe, w, wm, b);
-            rim = pe * im;
+            r = perviousRunoff(pe, w, wm, params.getB());
+            rim = pe * params.getIm();
             fr = r / pe;
         }
 
@@ -63,12 +58,5 @@ public final class RunoffModel {
         double r = pe - (wm - w) + wm * Math.pow(1 - (pe + a0) / wmm, 1 + b);
         // 避免浮点误差使产流面积比例超出 0～1
         return Math.max(0, Math.min(r, pe));
-    }
-
-    private static double nonNegative(Double value, String name) {
-        if (value == null || !Double.isFinite(value) || value < 0) {
-            throw new IllegalArgumentException(name + " 必须是非负有限数");
-        }
-        return value;
     }
 }

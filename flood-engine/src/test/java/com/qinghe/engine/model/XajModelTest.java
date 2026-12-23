@@ -158,6 +158,33 @@ class XajModelTest {
         assertThrows(IllegalArgumentException.class, () -> simulate(rows));
     }
 
+    @Test
+    void rejectsInvalidParamsAtSimulationEntry() {
+        params.setWlm(0.0);
+        assertThrows(IllegalArgumentException.class, () -> simulate(rows));
+        params.setWlm(70.0);
+        params.setIm(1.1);
+        assertThrows(IllegalArgumentException.class, () -> simulate(rows));
+        params.setIm(0.02);
+        params.setSm(0.0);
+        assertThrows(IllegalArgumentException.class, () -> simulate(rows));
+        params.setSm(35.0);
+        params.setCg(Double.NaN);
+        assertThrows(IllegalArgumentException.class, () -> simulate(rows));
+        params.setCg(0.95);
+        params.setX(0.51);
+        assertThrows(IllegalArgumentException.class, () -> simulate(rows));
+    }
+
+    @Test
+    void rejectsMissingInitialFlowAndInvalidBasin() {
+        event.getInitialState().setQi(null);
+        assertThrows(IllegalArgumentException.class, () -> simulate(rows));
+        event.getInitialState().setQi(3.0);
+        basin.setArea(0.0);
+        assertThrows(IllegalArgumentException.class, () -> simulate(rows));
+    }
+
     private List<XajResult> simulate(List<Observation> observations) {
         return XajModel.simulate(observations, event.getInitialState(), params, basin);
     }

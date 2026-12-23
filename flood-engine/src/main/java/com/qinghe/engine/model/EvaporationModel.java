@@ -1,4 +1,5 @@
 package com.qinghe.engine.model;
+
 import com.qinghe.engine.pojo.EvaporationResult;
 import com.qinghe.engine.pojo.InitialState;
 import com.qinghe.engine.pojo.ModelParams;
@@ -10,21 +11,23 @@ public final class EvaporationModel {
     }
 
     public static EvaporationResult calculate(Observation observation, InitialState state, ModelParams params) {
-        double p = nonNegative(observation.getRainfall(), "P");
-        double em = nonNegative(observation.getEvaporation(), "EM");
-        double k = nonNegative(params.getK(), "K");
-        double c = nonNegative(params.getC(), "C");
-        double wlm = nonNegative(params.getWlm(), "WLM");
-        if (wlm == 0 || c > 1) {
-            throw new IllegalArgumentException("WLM 必须大于 0，C 不能超过 1");
-        }
+        ModelValidator.weather(observation);
+        ModelValidator.storage(state);
+        ModelValidator.evaporation(params);
+        return step(observation, state, params);
+    }
 
-        // 换参数后，初始蓄水量可能超过该层容量
-        double wu = Math.min(nonNegative(state.getWu(), "WU"), nonNegative(params.getWum(), "WUM"));
-        double wl = Math.min(nonNegative(state.getWl(), "WL"), wlm);
-        double wd = Math.min(nonNegative(state.getWd(), "WD"), nonNegative(params.getWdm(), "WDM"));
+    static EvaporationResult step(Observation observation, InitialState state, ModelParams params) {
+        double p = observation.getRainfall();
+        double ep = params.getK() * observation.getEvaporation();
+        double c = params.getC();
+        double wlm = params.getWlm();
 
-        double ep = k * em;
+        // 调整参数后，初始蓄水量可能超过该层容量
+        double wu = Math.min(state.getWu(), params.getWum());
+        double wl = Math.min(state.getWl(), wlm);
+        double wd = Math.min(state.getWd(), params.getWdm());
+
         double eu = Math.min(wu + p, ep);
         double el = 0;
         double ed = 0;
@@ -47,12 +50,5 @@ public final class EvaporationModel {
                 .w0(wu + wl + wd)
                 .wu(wu + p - eu).wl(wl - el).wd(wd - ed)
                 .build();
-    }
-
-    private static double nonNegative(Double value, String name) {
-        if (value == null || !Double.isFinite(value) || value < 0) {
-            throw new IllegalArgumentException(name + " 必须是非负有限数");
-        }
-        return value;
     }
 }

@@ -1,11 +1,10 @@
 package com.qinghe.engine.utils;
 
 import com.qinghe.engine.pojo.BasinInfo;
-import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
-import org.apache.commons.csv.DuplicateHeaderMode;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -19,13 +18,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class BasinInfoCsvReader {
-
-    private static final CSVFormat FORMAT = CSVFormat.DEFAULT.builder()
-            .setHeader()
-            .setSkipHeaderRecord(true)
-            .setTrim(true)
-            .setDuplicateHeaderMode(DuplicateHeaderMode.DISALLOW)
-            .get();
 
     // 例如：青岭0.22
     private static final Pattern STATION = Pattern.compile("([\\p{L}]+)\\s*(\\d+(?:\\.\\d+)?)");
@@ -64,21 +56,15 @@ public final class BasinInfoCsvReader {
     }
 
     private static Map<String, String> readItems(Path file) throws IOException {
-        String csv = Files.readString(file);
-        if (csv.startsWith("\uFEFF")) {
-            csv = csv.substring(1);
-        }
-
         // 每行存一个属性，按项目名取值，行的顺序可以变
         Map<String, String> items = new LinkedHashMap<>();
-        try (CSVParser parser = CSVParser.parse(csv, FORMAT)) {
+        try (BufferedReader reader = Files.newBufferedReader(file);
+             CSVParser parser = CsvSupport.parse(reader)) {
             if (!parser.getHeaderNames().containsAll(List.of("项目", "取值"))) {
                 throw new IOException("表头缺少“项目”或“取值”列");
             }
             for (CSVRecord row : parser) {
-                if (!row.isConsistent()) {
-                    throw new IOException("第 " + (row.getRecordNumber() + 1) + " 行列数与表头不一致");
-                }
+                CsvSupport.checkColumns(row);
                 String key = row.get("项目");
                 if (key.isBlank()) {
                     throw new IOException("第 " + (row.getRecordNumber() + 1) + " 行项目名为空");
@@ -100,36 +86,15 @@ public final class BasinInfoCsvReader {
     }
 
     private static int positiveInteger(Map<String, String> items, String key) throws IOException {
-        String value = required(items, key);
-        try {
-            int number = Integer.parseInt(value);
-            if (number <= 0) {
-                throw new IOException(key + " 必须大于 0");
-            }
-            return number;
-        } catch (NumberFormatException e) {
-            throw new IOException(key + " 应为整数：" + value, e);
-        }
+        return CsvSupport.positiveInt(required(items, key), key);
     }
 
     private static double positiveNumber(Map<String, String> items, String key) throws IOException {
-        double number = parseNumber(required(items, key), key);
+        double number = CsvSupport.number(required(items, key), key);
         if (number <= 0) {
             throw new IOException(key + " 必须大于 0");
         }
         return number;
-    }
-
-    private static double parseNumber(String text, String key) throws IOException {
-        try {
-            double number = Double.parseDouble(text);
-            if (!Double.isFinite(number)) {
-                throw new IOException(key + " 不是有限数：" + text);
-            }
-            return number;
-        } catch (NumberFormatException e) {
-            throw new IOException(key + " 数值格式错误：" + text, e);
-        }
     }
 
     private static int parseYear(String text) throws IOException {
@@ -148,7 +113,7 @@ public final class BasinInfoCsvReader {
                 throw new IOException("泰森权重格式错误：" + item);
             }
             String name = matcher.group(1);
-            double weight = parseNumber(matcher.group(2), "泰森权重");
+            double weight = CsvSupport.number(matcher.group(2), "泰森权重");
             if (weights.putIfAbsent(name, weight) != null) {
                 throw new IOException("雨量站重复：" + name);
             }
@@ -160,7 +125,7 @@ public final class BasinInfoCsvReader {
     private static List<Double> parseRatios(String text) throws IOException {
         List<Double> ratios = new ArrayList<>();
         for (String item : text.split("[,，]", -1)) {
-            ratios.add(parseNumber(item.trim(), "蒸散发日内分配"));
+            ratios.add(CsvSupport.number(item.trim(), "蒸散发日内分配"));
         }
         checkRatios(ratios, "蒸散发日内分配");
         return ratios;

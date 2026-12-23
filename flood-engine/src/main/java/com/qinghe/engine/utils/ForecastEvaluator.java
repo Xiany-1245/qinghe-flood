@@ -26,25 +26,12 @@ public final class ForecastEvaluator {
         for (int i = 0; i < observations.size(); i++) {
             Observation row = observations.get(i);
             XajResult result = results.get(i);
-            if (row == null || result == null || row.getTime() == null || !row.getTime().equals(result.getTime())) {
-                throw new IllegalArgumentException("第 " + (i + 1) + " 个时段缺少记录或时间不一致");
-            }
-            if (previous != null && !row.getTime().isAfter(previous)) {
-                throw new IllegalArgumentException("第 " + (i + 1) + " 个时段时间重复或倒序");
-            }
+            checkPeriod(row, result, previous, i + 1);
             previous = row.getTime();
 
-            Double observed = row.getObservedFlow();
-            double simulated = result.getSimulatedFlow();
-            if (observed == null || !Double.isFinite(observed) || observed < 0) {
-                throw new IllegalArgumentException(row.getTime() + " 实测流量无效");
-            }
-            if (!Double.isFinite(simulated) || simulated < 0) {
-                throw new IllegalArgumentException(row.getTime() + " 模拟流量无效");
-            }
-
+            double observed = row.getObservedFlow();
             mean += (observed - mean) / (i + 1);
-            double error = observed - simulated;
+            double error = observed - result.getSimulatedFlow();
             squaredErrors += error * error;
         }
 
@@ -57,5 +44,22 @@ public final class ForecastEvaluator {
         Double dc = squaredDeviations == 0 ? null : 1 - squaredErrors / squaredDeviations;
         double rmse = Math.sqrt(squaredErrors / observations.size());
         return new ForecastMetrics(dc, rmse);
+    }
+
+    private static void checkPeriod(Observation row, XajResult result, LocalDateTime previous, int period) {
+        if (row == null || result == null || row.getTime() == null || !row.getTime().equals(result.getTime())) {
+            throw new IllegalArgumentException("第 " + period + " 个时段缺少记录或时间不一致");
+        }
+        if (previous != null && !row.getTime().isAfter(previous)) {
+            throw new IllegalArgumentException("第 " + period + " 个时段时间重复或倒序");
+        }
+        checkFlow(row.getObservedFlow(), row.getTime(), "实测流量");
+        checkFlow(result.getSimulatedFlow(), row.getTime(), "模拟流量");
+    }
+
+    private static void checkFlow(Double flow, LocalDateTime time, String name) {
+        if (flow == null || !Double.isFinite(flow) || flow < 0) {
+            throw new IllegalArgumentException(time + " " + name + "无效");
+        }
     }
 }

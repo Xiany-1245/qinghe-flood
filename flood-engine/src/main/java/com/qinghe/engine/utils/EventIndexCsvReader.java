@@ -2,36 +2,21 @@ package com.qinghe.engine.utils;
 
 import com.qinghe.engine.pojo.FloodEvent;
 import com.qinghe.engine.pojo.InitialState;
-import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
-import org.apache.commons.csv.DuplicateHeaderMode;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 public final class EventIndexCsvReader {
-
-    private static final DateTimeFormatter TIME_FORMAT =
-            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(ResolverStyle.STRICT);
-
-    private static final CSVFormat FORMAT = CSVFormat.DEFAULT.builder()
-            .setHeader()
-            .setSkipHeaderRecord(true)
-            .setTrim(true)
-            .setDuplicateHeaderMode(DuplicateHeaderMode.DISALLOW)
-            .get();
 
     private EventIndexCsvReader() {
     }
@@ -41,18 +26,12 @@ public final class EventIndexCsvReader {
             throw new IllegalArgumentException("时段长度必须大于 0");
         }
 
-        String csv = Files.readString(file);
-        if (csv.startsWith("\uFEFF")) {
-            csv = csv.substring(1);
-        }
-
         List<FloodEvent> events = new ArrayList<>();
         Set<String> ids = new HashSet<>();
-        try (CSVParser parser = CSVParser.parse(csv, FORMAT)) {
+        try (BufferedReader reader = Files.newBufferedReader(file);
+             CSVParser parser = CsvSupport.parse(reader)) {
             for (CSVRecord row : parser) {
-                if (!row.isConsistent()) {
-                    throw error(row, "列数与表头不一致");
-                }
+                CsvSupport.checkColumns(row);
                 FloodEvent event = readEvent(row, stepHours);
                 if (!ids.add(event.getEventId())) {
                     throw error(row, "场次编号重复：" + event.getEventId());
@@ -76,8 +55,8 @@ public final class EventIndexCsvReader {
             throw error(row, "未知用途：" + event.getPurpose());
         }
 
-        event.setStartTime(time(row, "起始时间"));
-        event.setEndTime(time(row, "结束时间"));
+        event.setStartTime(CsvSupport.time(row, "起始时间"));
+        event.setEndTime(CsvSupport.time(row, "结束时间"));
         event.setPeriodCount(positiveInt(row, "时段数"));
 
         // 首尾时刻各有一条记录，40 条记录之间只有 39 个间隔
@@ -107,52 +86,26 @@ public final class EventIndexCsvReader {
     }
 
     private static String required(CSVRecord row, String key) throws IOException {
-        if (!row.isMapped(key)) {
-            throw new IOException("表头缺少列：" + key);
-        }
-        String value = row.get(key);
+        String value = CsvSupport.field(row, key);
         if (value.isBlank()) {
             throw error(row, key + " 不能为空");
         }
         return value;
     }
 
-    private static LocalDateTime time(CSVRecord row, String key) throws IOException {
-        String value = required(row, key);
-        try {
-            return LocalDateTime.parse(value, TIME_FORMAT);
-        } catch (DateTimeParseException e) {
-            throw error(row, key + " 格式错误：" + value);
-        }
-    }
-
     private static int positiveInt(CSVRecord row, String key) throws IOException {
-        String value = required(row, key);
-        try {
-            int number = Integer.parseInt(value);
-            if (number <= 0) {
-                throw error(row, key + " 必须大于 0");
-            }
-            return number;
-        } catch (NumberFormatException e) {
-            throw error(row, key + " 应为整数：" + value);
-        }
+        return CsvSupport.positiveInt(required(row, key), CsvSupport.location(row) + key);
     }
 
     private static double number(CSVRecord row, String key) throws IOException {
-        String value = required(row, key);
-        try {
-            double number = Double.parseDouble(value);
-            if (!Double.isFinite(number) || number < 0) {
-                throw error(row, key + " 数值无效：" + value);
-            }
-            return number;
-        } catch (NumberFormatException e) {
-            throw error(row, key + " 数值格式错误：" + value);
+        double value = CsvSupport.number(CsvSupport.field(row, key), CsvSupport.location(row) + key);
+        if (value < 0) {
+            throw error(row, key + " 不能为负数");
         }
+        return value;
     }
 
     private static IOException error(CSVRecord row, String message) {
-        return new IOException("第 " + (row.getRecordNumber() + 1) + " 行：" + message);
+        return new IOException(CsvSupport.location(row) + message);
     }
 }
