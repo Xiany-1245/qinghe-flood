@@ -4,6 +4,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -32,4 +35,42 @@ public class ModelParams {
     private Double cg; // 地下径流消退系数
     private Double ke; // 马斯京根河段传播时间（h）
     private Double x;  // 马斯京根楔蓄权重
+
+    public record ParameterRange(double min, double max, double initial, String meaning, String unit) {
+    }
+
+    public static ModelParams from(Map<String, Double> source) {
+        Map<String, Double> values = new LinkedHashMap<>(source);
+        ModelParams params = new ModelParams();
+        params.setK(take(values, "K"));
+        params.setWum(take(values, "WUM"));
+        params.setWlm(take(values, "WLM"));
+        params.setWdm(take(values, "WDM"));
+        params.setC(take(values, "C"));
+        params.setB(take(values, "B"));
+        params.setIm(take(values, "IM"));
+        params.setSm(take(values, "SM"));
+        params.setEx(take(values, "EX"));
+        params.setKi(take(values, "KI"));
+        params.setKg(take(values, "KG"));
+        params.setCs(take(values, "CS"));
+        params.setCi(take(values, "CI"));
+        params.setCg(take(values, "CG"));
+        params.setKe(take(values, "KE"));
+        params.setX(take(values, "X"));
+
+        // 取完后剩下的就是表里多出来的参数
+        if (!values.isEmpty()) {
+            throw new IllegalArgumentException("未知参数：" + values.keySet());
+        }
+        return params;
+    }
+
+    private static double take(Map<String, Double> values, String name) {
+        Double value = values.remove(name);
+        if (value == null) {
+            throw new IllegalArgumentException("缺少参数：" + name);
+        }
+        return value;
+    }
 }

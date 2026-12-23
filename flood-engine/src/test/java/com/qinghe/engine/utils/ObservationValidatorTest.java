@@ -1,8 +1,8 @@
 package com.qinghe.engine.utils;
 
 import com.qinghe.engine.pojo.Observation;
-import com.qinghe.engine.pojo.QualityIssue;
 import com.qinghe.engine.pojo.QualityReport;
+import com.qinghe.engine.pojo.QualityReport.QualityIssue;
 import org.junit.jupiter.api.Test;
 
 import java.net.URISyntaxException;

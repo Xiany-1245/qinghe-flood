@@ -8,7 +8,7 @@ import java.util.List;
 public class EventSimulation {
 
     String eventId;
-    List<XajResult> results;
+    List<ModelResult> results;
     ForecastMetrics metrics;
 
     // 与场次索引一致，时段从 1 开始计数
@@ -24,5 +24,12 @@ public class EventSimulation {
 
     public double getPeakFlow() {
         return results.get(getPeakPeriod() - 1).getSimulatedFlow();
+    }
+
+    @Value
+    public static class ForecastMetrics {
+
+        Double dc;   // 实测流量不变时，DC 无定义，返回 null
+        double rmse; // 均方根误差（m³/s）
     }
 }

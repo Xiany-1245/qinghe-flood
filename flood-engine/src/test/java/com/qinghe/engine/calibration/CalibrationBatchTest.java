@@ -1,8 +1,11 @@
-package com.qinghe.engine.model;
+package com.qinghe.engine.calibration;
 
+import com.qinghe.engine.model.FloodModel;
+import com.qinghe.engine.model.XajModel;
 import com.qinghe.engine.pojo.EventSimulation;
-import com.qinghe.engine.pojo.ForecastMetrics;
+import com.qinghe.engine.pojo.EventSimulation.ForecastMetrics;
 import com.qinghe.engine.pojo.ModelParams;
+import com.qinghe.engine.pojo.ModelResult;
 import com.qinghe.engine.utils.ModelParamsCsvReader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CalibrationBatchTest {
 
     private static final double EPS = 1e-7;
+    private final FloodModel model = new XajModel();
     private Path directory;
     private ModelParams params;
 
@@ -30,8 +34,20 @@ class CalibrationBatchTest {
     }
 
     @Test
+    void usesSuppliedForecastModel() throws Exception {
+        FloodModel constant = (rows, state, parameters, basin) -> rows.stream()
+                .map(row -> ModelResult.builder().time(row.getTime()).simulatedFlow(12.5).build())
+                .toList();
+        List<EventSimulation> events = CalibrationBatch.load(directory, constant).simulate(params);
+        assertEquals(3, events.size());
+        for (EventSimulation event : events) {
+            assertEquals(12.5, event.getPeakFlow(), EPS);
+        }
+    }
+
+    @Test
     void evaluatesInitialParams() throws Exception {
-        CalibrationBatch batch = CalibrationBatch.load(directory);
+        CalibrationBatch batch = CalibrationBatch.load(directory, model);
         List<EventSimulation> simulations = batch.simulate(params);
 
         assertEquals(List.of("event1", "event2", "event3"),
@@ -55,7 +71,7 @@ class CalibrationBatchTest {
         prepare(temp, List.of(lines.get(0), lines.get(4), lines.get(2), lines.get(1).replace("率定1", "检验")));
         Files.copy(directory.resolve("events/event2.csv"), temp.resolve("events/event2.csv"));
 
-        List<EventSimulation> results = CalibrationBatch.load(temp).simulate(params);
+        List<EventSimulation> results = CalibrationBatch.load(temp, model).simulate(params);
         assertEquals(1, results.size());
         assertEquals("event2", results.get(0).getEventId());
         assertEquals(0.7495070830, results.get(0).getMetrics().getDc(), EPS);
@@ -63,7 +79,7 @@ class CalibrationBatchTest {
 
     @Test
     void repeatedRunsStartFromEachEventsInitialState() throws Exception {
-        CalibrationBatch batch = CalibrationBatch.load(directory);
+        CalibrationBatch batch = CalibrationBatch.load(directory, model);
         List<EventSimulation> initial = batch.simulate(params);
         double original = params.getX();
         params.setX(0.1);
@@ -81,7 +97,7 @@ class CalibrationBatchTest {
         prepare(temp, List.of(lines.get(0), lines.get(1)));
         Files.copy(directory.resolve("events/event2.csv"), temp.resolve("events/event1.csv"));
 
-        IOException error = assertThrows(IOException.class, () -> CalibrationBatch.load(temp));
+        IOException error = assertThrows(IOException.class, () -> CalibrationBatch.load(temp, model));
         assertTrue(error.getMessage().contains("event1"));
     }
 
@@ -89,7 +105,7 @@ class CalibrationBatchTest {
     void rejectsValidationOnlyIndex(@TempDir Path temp) throws Exception {
         List<String> lines = Files.readAllLines(directory.resolve("events_index.csv"));
         prepare(temp, List.of(lines.get(0), lines.get(4)));
-        IOException error = assertThrows(IOException.class, () -> CalibrationBatch.load(temp));
+        IOException error = assertThrows(IOException.class, () -> CalibrationBatch.load(temp, model));
         assertTrue(error.getMessage().contains("没有率定场次"));
     }
 

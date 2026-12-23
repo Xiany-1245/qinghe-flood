@@ -1,8 +1,8 @@
 package com.qinghe.engine.utils;
 
-import com.qinghe.engine.pojo.ForecastMetrics;
+import com.qinghe.engine.pojo.EventSimulation.ForecastMetrics;
 import com.qinghe.engine.pojo.Observation;
-import com.qinghe.engine.pojo.XajResult;
+import com.qinghe.engine.pojo.ModelResult;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -12,7 +12,7 @@ public final class ForecastEvaluator {
     private ForecastEvaluator() {
     }
 
-    public static ForecastMetrics evaluate(List<Observation> observations, List<XajResult> results) {
+    public static ForecastMetrics evaluate(List<Observation> observations, List<ModelResult> results) {
         if (observations == null || observations.isEmpty() || results == null || results.isEmpty()) {
             throw new IllegalArgumentException("实测和模拟流量序列不能为空");
         }
@@ -25,7 +25,7 @@ public final class ForecastEvaluator {
         LocalDateTime previous = null;
         for (int i = 0; i < observations.size(); i++) {
             Observation row = observations.get(i);
-            XajResult result = results.get(i);
+            ModelResult result = results.get(i);
             checkPeriod(row, result, previous, i + 1);
             previous = row.getTime();
 
@@ -46,7 +46,7 @@ public final class ForecastEvaluator {
         return new ForecastMetrics(dc, rmse);
     }
 
-    private static void checkPeriod(Observation row, XajResult result, LocalDateTime previous, int period) {
+    private static void checkPeriod(Observation row, ModelResult result, LocalDateTime previous, int period) {
         if (row == null || result == null || row.getTime() == null || !row.getTime().equals(result.getTime())) {
             throw new IllegalArgumentException("第 " + period + " 个时段缺少记录或时间不一致");
         }

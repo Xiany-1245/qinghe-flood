@@ -1,12 +1,13 @@
-package com.qinghe.engine.model;
+package com.qinghe.engine.calibration;
 
+import com.qinghe.engine.model.FloodModel;
 import com.qinghe.engine.pojo.BasinInfo;
 import com.qinghe.engine.pojo.EventSimulation;
+import com.qinghe.engine.pojo.EventSimulation.ForecastMetrics;
 import com.qinghe.engine.pojo.FloodEvent;
-import com.qinghe.engine.pojo.ForecastMetrics;
 import com.qinghe.engine.pojo.ModelParams;
 import com.qinghe.engine.pojo.Observation;
-import com.qinghe.engine.pojo.XajResult;
+import com.qinghe.engine.pojo.ModelResult;
 import com.qinghe.engine.utils.BasinInfoCsvReader;
 import com.qinghe.engine.utils.EventIndexCsvReader;
 import com.qinghe.engine.utils.ForecastEvaluator;
@@ -22,6 +23,7 @@ import java.util.List;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CalibrationBatch {
 
+    private final FloodModel model;
     private final BasinInfo basin;
     private final List<EventData> events;
 
@@ -29,7 +31,7 @@ public final class CalibrationBatch {
     }
 
     // 率定时只换参数，观测数据读一次就够了
-    public static CalibrationBatch load(Path directory) throws IOException {
+    public static CalibrationBatch load(Path directory, FloodModel model) throws IOException {
         BasinInfo basin = BasinInfoCsvReader.read(directory.resolve("basin_info.csv"));
         int step = basin.getStepHours();
         List<FloodEvent> index = EventIndexCsvReader.read(directory.resolve("events_index.csv"), step);
@@ -56,7 +58,7 @@ public final class CalibrationBatch {
         if (events.isEmpty()) {
             throw new IOException("场次索引中没有率定场次");
         }
-        return new CalibrationBatch(basin, List.copyOf(events));
+        return new CalibrationBatch(model, basin, List.copyOf(events));
     }
 
     int getStepHours() {
@@ -67,7 +69,7 @@ public final class CalibrationBatch {
         List<EventSimulation> simulations = new ArrayList<>();
         for (EventData data : events) {
             FloodEvent event = data.event();
-            List<XajResult> results = XajModel.simulate(data.rows(), event.getInitialState(), params, basin);
+            List<ModelResult> results = model.simulate(data.rows(), event.getInitialState(), params, basin);
             ForecastMetrics metrics = ForecastEvaluator.evaluate(data.rows(), results);
             simulations.add(new EventSimulation(event.getEventId(), results, metrics));
         }

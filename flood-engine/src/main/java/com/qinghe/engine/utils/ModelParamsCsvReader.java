@@ -1,6 +1,7 @@
 package com.qinghe.engine.utils;
 
 import com.qinghe.engine.pojo.ModelParams;
+import com.qinghe.engine.pojo.ModelParams.ParameterRange;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 
@@ -22,10 +23,11 @@ public final class ModelParamsCsvReader {
     public static ModelParams read(Path file) throws IOException {
         Map<String, Double> values = new LinkedHashMap<>();
         readRanges(file).forEach((name, range) -> values.put(name, range.initial()));
-        return toParams(values);
-    }
-
-    public record ParameterRange(double min, double max, double initial, String meaning, String unit) {
+        try {
+            return ModelParams.from(values);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(file + "：" + e.getMessage(), e);
+        }
     }
 
     public static Map<String, ParameterRange> readRanges(Path file) throws IOException {
@@ -74,40 +76,5 @@ public final class ModelParamsCsvReader {
         }
         return new ParameterRange(min, max, value, row.isMapped("含义") ? row.get("含义") : "",
                 row.isMapped("单位") ? row.get("单位") : "");
-    }
-
-    public static ModelParams toParams(Map<String, Double> source) throws IOException {
-        Map<String, Double> values = new LinkedHashMap<>(source);
-        ModelParams params = new ModelParams();
-        params.setK(take(values, "K"));
-        params.setWum(take(values, "WUM"));
-        params.setWlm(take(values, "WLM"));
-        params.setWdm(take(values, "WDM"));
-        params.setC(take(values, "C"));
-        params.setB(take(values, "B"));
-        params.setIm(take(values, "IM"));
-        params.setSm(take(values, "SM"));
-        params.setEx(take(values, "EX"));
-        params.setKi(take(values, "KI"));
-        params.setKg(take(values, "KG"));
-        params.setCs(take(values, "CS"));
-        params.setCi(take(values, "CI"));
-        params.setCg(take(values, "CG"));
-        params.setKe(take(values, "KE"));
-        params.setX(take(values, "X"));
-
-        // 取完后剩下的就是表里多出来的参数
-        if (!values.isEmpty()) {
-            throw new IOException("未知参数：" + values.keySet());
-        }
-        return params;
-    }
-
-    private static double take(Map<String, Double> values, String name) throws IOException {
-        Double value = values.remove(name);
-        if (value == null) {
-            throw new IOException("缺少参数：" + name);
-        }
-        return value;
     }
 }

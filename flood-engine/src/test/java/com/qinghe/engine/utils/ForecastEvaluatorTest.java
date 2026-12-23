@@ -2,11 +2,11 @@ package com.qinghe.engine.utils;
 
 import com.qinghe.engine.model.XajModel;
 import com.qinghe.engine.pojo.BasinInfo;
+import com.qinghe.engine.pojo.EventSimulation.ForecastMetrics;
 import com.qinghe.engine.pojo.FloodEvent;
-import com.qinghe.engine.pojo.ForecastMetrics;
 import com.qinghe.engine.pojo.ModelParams;
 import com.qinghe.engine.pojo.Observation;
-import com.qinghe.engine.pojo.XajResult;
+import com.qinghe.engine.pojo.ModelResult;
 import org.junit.jupiter.api.Test;
 
 import java.net.URISyntaxException;
@@ -30,7 +30,7 @@ class ForecastEvaluatorTest {
         FloodEvent event = EventIndexCsvReader.read(sample("events_index.csv"), step).stream()
                 .filter(e -> "event1".equals(e.getEventId())).findFirst().orElseThrow();
         List<Observation> rows = ObservationValidator.readStrict(sample("events/event1.csv"), step);
-        List<XajResult> results = XajModel.simulate(rows, event.getInitialState(), params, basin);
+        List<ModelResult> results = new XajModel().simulate(rows, event.getInitialState(), params, basin);
 
         ForecastMetrics metrics = ForecastEvaluator.evaluate(rows, results);
         assertEquals(40, results.size());
@@ -93,7 +93,7 @@ class ForecastEvaluatorTest {
     @Test
     void rejectsDuplicateOrReversedTimes() {
         List<Observation> rows = observed(1, 2);
-        List<XajResult> results = simulated(1, 2);
+        List<ModelResult> results = simulated(1, 2);
         rows.get(1).setTime(START);
         assertThrows(IllegalArgumentException.class, () ->
                 ForecastEvaluator.evaluate(rows, List.of(results.get(0), results.get(0))));
@@ -124,10 +124,10 @@ class ForecastEvaluatorTest {
         return rows;
     }
 
-    private List<XajResult> simulated(double... flows) {
-        List<XajResult> results = new ArrayList<>();
+    private List<ModelResult> simulated(double... flows) {
+        List<ModelResult> results = new ArrayList<>();
         for (int i = 0; i < flows.length; i++) {
-            results.add(XajResult.builder().time(START.plusHours(6L * i)).simulatedFlow(flows[i]).build());
+            results.add(ModelResult.builder().time(START.plusHours(6L * i)).simulatedFlow(flows[i]).build());
         }
         return results;
     }

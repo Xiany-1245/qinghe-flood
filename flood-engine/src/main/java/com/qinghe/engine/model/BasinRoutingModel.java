@@ -1,10 +1,10 @@
 package com.qinghe.engine.model;
 
 import com.qinghe.engine.pojo.BasinInfo;
-import com.qinghe.engine.pojo.BasinRoutingResult;
 import com.qinghe.engine.pojo.InitialState;
 import com.qinghe.engine.pojo.ModelParams;
-import com.qinghe.engine.pojo.WaterSourceResult;
+import com.qinghe.engine.pojo.ModelResult.BasinRoutingResult;
+import com.qinghe.engine.pojo.ModelResult.WaterSourceResult;
 
 public final class BasinRoutingModel {
 

@@ -1,8 +1,8 @@
 package com.qinghe.engine.model;
 
 import com.qinghe.engine.pojo.ModelParams;
-import com.qinghe.engine.pojo.RunoffResult;
-import com.qinghe.engine.pojo.WaterSourceResult;
+import com.qinghe.engine.pojo.ModelResult.RunoffResult;
+import com.qinghe.engine.pojo.ModelResult.WaterSourceResult;
 
 public final class WaterSourceModel {
 

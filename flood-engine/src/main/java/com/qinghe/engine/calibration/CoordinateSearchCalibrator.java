@@ -1,44 +1,33 @@
-package com.qinghe.engine.model;
+package com.qinghe.engine.calibration;
 
 import com.qinghe.engine.pojo.CalibrationResult;
 import com.qinghe.engine.pojo.EventSimulation;
 import com.qinghe.engine.pojo.ModelParams;
-import com.qinghe.engine.utils.ModelParamsCsvReader;
-import com.qinghe.engine.utils.ModelParamsCsvReader.ParameterRange;
-import lombok.AccessLevel;
+import com.qinghe.engine.pojo.ModelParams.ParameterRange;
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.csv.CSVFormat;
-import org.apache.commons.csv.CSVPrinter;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-public final class ParameterCalibrator {
+@RequiredArgsConstructor
+public final class CoordinateSearchCalibrator implements Calibrator {
 
-    private final CalibrationBatch batch;
-    private final Map<String, ParameterRange> ranges;
+    private final int starts;
+    private final int rounds;
+    private final long seed;
 
-    public static ParameterCalibrator load(Path directory) throws IOException {
-        return new ParameterCalibrator(CalibrationBatch.load(directory),
-                ModelParamsCsvReader.readRanges(directory.resolve("params_initial.csv")));
-    }
-
-    public CalibrationResult calibrate(int starts, int rounds, long seed) throws IOException {
+    @Override
+    public CalibrationResult calibrate(CalibrationBatch batch, Map<String, ParameterRange> ranges) {
         if (starts < 1 || rounds < 1) {
             throw new IllegalArgumentException("起点数和搜索轮数都应大于 0");
         }
 
         Map<String, Double> initial = new LinkedHashMap<>();
         ranges.forEach((name, range) -> initial.put(name, range.initial()));
-        ModelParams params = ModelParamsCsvReader.toParams(initial);
-        if (!canRoute(params)) {
+        ModelParams params = ModelParams.from(initial);
+        if (!canRoute(batch, params)) {
             throw new IllegalArgumentException("初始 KE、X 与时段长度不匹配，河道演算系数出现负值");
         }
         List<EventSimulation> before = batch.simulate(params);
@@ -51,24 +40,25 @@ public final class ParameterCalibrator {
             if (i > 0) {
                 ranges.forEach((name, range) -> values.put(name,
                         range.min() + random.nextDouble() * (range.max() - range.min())));
-                if (!canRoute(ModelParamsCsvReader.toParams(values))) {
+                if (!canRoute(batch, ModelParams.from(values))) {
                     values.put("KE", initial.get("KE"));
                     values.put("X", initial.get("X"));
                 }
             }
-            double dc = search(values, rounds);
+            double dc = search(batch, ranges, values);
             if (dc > bestDc) {
                 bestDc = dc;
                 best = values;
             }
         }
 
-        List<EventSimulation> after = batch.simulate(ModelParamsCsvReader.toParams(best));
+        List<EventSimulation> after = batch.simulate(ModelParams.from(best));
         return new CalibrationResult(Map.copyOf(best), before, after);
     }
 
-    private double search(Map<String, Double> values, int rounds) throws IOException {
-        double dc = score(values);
+    private double search(CalibrationBatch batch, Map<String, ParameterRange> ranges,
+                          Map<String, Double> values) {
+        double dc = score(batch, values);
         double step = 0.25;
         for (int round = 0; round < rounds; round++) {
             double previous = dc;
@@ -85,7 +75,7 @@ public final class ParameterCalibrator {
                         continue;
                     }
                     values.put(name, candidate);
-                    double trial = score(values);
+                    double trial = score(batch, values);
                     if (trial > dc) {
                         dc = trial;
                         chosen = candidate;
@@ -100,30 +90,18 @@ public final class ParameterCalibrator {
         return dc;
     }
 
-    private double score(Map<String, Double> values) throws IOException {
-        ModelParams params = ModelParamsCsvReader.toParams(values);
-        if (!canRoute(params)) {
+    private double score(CalibrationBatch batch, Map<String, Double> values) {
+        ModelParams params = ModelParams.from(values);
+        if (!canRoute(batch, params)) {
             return Double.NEGATIVE_INFINITY;
         }
         return CalibrationResult.meanDc(batch.simulate(params));
     }
 
     // 保证马斯京根公式中的 C0 和 C2 非负
-    private boolean canRoute(ModelParams params) {
+    private boolean canRoute(CalibrationBatch batch, ModelParams params) {
         double halfStep = batch.getStepHours() / 2.0;
         return params.getKe() * params.getX() <= halfStep
                 && halfStep <= params.getKe() * (1 - params.getX());
-    }
-
-    public void save(CalibrationResult result, Path file) throws IOException {
-        try (CSVPrinter csv = new CSVPrinter(Files.newBufferedWriter(file, StandardOpenOption.CREATE_NEW),
-                CSVFormat.DEFAULT)) {
-            csv.printRecord("参数", "含义", "单位", "参考范围", "参数值");
-            for (String name : ranges.keySet()) {
-                ParameterRange range = ranges.get(name);
-                csv.printRecord(name, range.meaning(), range.unit(), range.min() + "~" + range.max(),
-                        result.getValues().get(name));
-            }
-        }
     }
 }

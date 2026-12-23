@@ -1,8 +1,8 @@
 package com.qinghe.engine.model;
 
-import com.qinghe.engine.pojo.EvaporationResult;
 import com.qinghe.engine.pojo.ModelParams;
-import com.qinghe.engine.pojo.RunoffResult;
+import com.qinghe.engine.pojo.ModelResult.EvaporationResult;
+import com.qinghe.engine.pojo.ModelResult.RunoffResult;
 
 public final class RunoffModel {
 

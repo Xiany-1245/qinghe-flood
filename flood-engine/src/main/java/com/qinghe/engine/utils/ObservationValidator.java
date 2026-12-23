@@ -1,8 +1,9 @@
 package com.qinghe.engine.utils;
 
 import com.qinghe.engine.pojo.Observation;
-import com.qinghe.engine.pojo.QualityIssue;
 import com.qinghe.engine.pojo.QualityReport;
+import com.qinghe.engine.pojo.QualityReport.QualityIssue;
+import com.qinghe.engine.utils.ObservationCsvReader.ObservationField;
 
 import java.io.IOException;
 import java.nio.file.Path;

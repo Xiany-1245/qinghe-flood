@@ -1,9 +1,9 @@
 package com.qinghe.engine.model;
 
-import com.qinghe.engine.pojo.EvaporationResult;
 import com.qinghe.engine.pojo.InitialState;
 import com.qinghe.engine.pojo.ModelParams;
 import com.qinghe.engine.pojo.Observation;
+import com.qinghe.engine.pojo.ModelResult.EvaporationResult;
 import com.qinghe.engine.utils.BasinInfoCsvReader;
 import com.qinghe.engine.utils.EventIndexCsvReader;
 import com.qinghe.engine.utils.ModelParamsCsvReader;

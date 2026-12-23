@@ -1,28 +1,26 @@
 package com.qinghe.engine.model;
 
 import com.qinghe.engine.pojo.BasinInfo;
-import com.qinghe.engine.pojo.BasinRoutingResult;
-import com.qinghe.engine.pojo.EvaporationResult;
 import com.qinghe.engine.pojo.InitialState;
 import com.qinghe.engine.pojo.ModelParams;
 import com.qinghe.engine.pojo.Observation;
-import com.qinghe.engine.pojo.RunoffResult;
-import com.qinghe.engine.pojo.WaterSourceResult;
-import com.qinghe.engine.pojo.XajResult;
+import com.qinghe.engine.pojo.ModelResult;
+import com.qinghe.engine.pojo.ModelResult.BasinRoutingResult;
+import com.qinghe.engine.pojo.ModelResult.EvaporationResult;
+import com.qinghe.engine.pojo.ModelResult.RunoffResult;
+import com.qinghe.engine.pojo.ModelResult.WaterSourceResult;
 
 import java.util.ArrayList;
 import java.util.List;
 
-public final class XajModel {
+public final class XajModel implements FloodModel {
 
-    private XajModel() {
-    }
-
-    public static List<XajResult> simulate(List<Observation> observations, InitialState initialState,
+    @Override
+    public List<ModelResult> simulate(List<Observation> observations, InitialState initialState,
                                            ModelParams params, BasinInfo basin) {
         ModelValidator.simulation(observations, initialState, params, basin);
         double u = BasinRoutingModel.conversionFactor(basin);
-        List<XajResult> results = new ArrayList<>(observations.size());
+        List<ModelResult> results = new ArrayList<>(observations.size());
         InitialState state = initialState;
 
         for (Observation row : observations) {
@@ -31,7 +29,7 @@ public final class XajModel {
             WaterSourceResult source = WaterSourceModel.step(runoff, state.getS(), params);
             BasinRoutingResult flow = BasinRoutingModel.step(source, state, params, u);
 
-            XajResult result = XajResult.builder()
+            ModelResult result = ModelResult.builder()
                     .time(row.getTime())
                     .evaporation(evaporation)
                     .runoff(runoff)
