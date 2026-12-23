@@ -3,6 +3,7 @@ package com.qinghe.engine.pojo;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.With;
 
 import java.time.LocalDateTime;
 
@@ -23,5 +24,6 @@ public class Observation {
 
     private Double rainfall;     // 面雨量 P（mm）
     private Double evaporation;  // 蒸发皿读数 EM（mm）
+    @With
     private Double observedFlow; // 实测流量 Q（m³/s）
 }

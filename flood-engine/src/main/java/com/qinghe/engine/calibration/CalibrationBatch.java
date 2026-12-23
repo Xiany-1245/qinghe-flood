@@ -42,17 +42,7 @@ public final class CalibrationBatch {
                 continue;
             }
 
-            String id = event.getEventId();
-            if (id.contains("/") || id.contains("\\") || id.contains(":")) {
-                throw new IOException("场次编号不能包含路径：" + id);
-            }
-            Path file = directory.resolve("events").resolve(id + ".csv");
-            List<Observation> rows = ObservationValidator.readStrict(file, step);
-            if (rows.size() != event.getPeriodCount()
-                    || !rows.get(0).getTime().equals(event.getStartTime())
-                    || !rows.get(rows.size() - 1).getTime().equals(event.getEndTime())) {
-                throw new IOException(id + " 的观测时段与场次索引不一致");
-            }
+            List<Observation> rows = ObservationValidator.readEvent(directory, event, step);
             events.add(new EventData(event, rows));
         }
         if (events.isEmpty()) {

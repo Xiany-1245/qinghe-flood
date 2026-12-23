@@ -1,5 +1,6 @@
 package com.qinghe.engine.utils;
 
+import com.qinghe.engine.pojo.FloodEvent;
 import com.qinghe.engine.pojo.Observation;
 import com.qinghe.engine.pojo.QualityReport;
 import com.qinghe.engine.pojo.QualityReport.QualityIssue;
@@ -24,6 +25,21 @@ public final class ObservationValidator {
     // 严格模式下，所有问题一起抛出
     public static List<Observation> readStrict(Path file, int stepHours) throws IOException {
         return check(file, stepHours).requireValid();
+    }
+
+    public static List<Observation> readEvent(Path directory, FloodEvent event, int step) throws IOException {
+        String id = event.getEventId();
+        if (id.contains("/") || id.contains("\\") || id.contains(":")) {
+            throw new IOException("场次编号不能包含路径：" + id);
+        }
+        Path file = directory.resolve("events").resolve(id + ".csv");
+        List<Observation> rows = ObservationValidator.readStrict(file, step);
+        if (rows.size() != event.getPeriodCount()
+                || !rows.get(0).getTime().equals(event.getStartTime())
+                || !rows.get(rows.size() - 1).getTime().equals(event.getEndTime())) {
+            throw new IOException(id + " 的观测时段与场次索引不一致");
+        }
+        return rows;
     }
 
     public static QualityReport validate(List<Observation> rows, int stepHours) {
