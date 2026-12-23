@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,15 @@ public final class ModelParamsCsvReader {
     }
 
     public static ModelParams read(Path file) throws IOException {
+        Map<String, Double> values = new LinkedHashMap<>();
+        readRanges(file).forEach((name, range) -> values.put(name, range.initial()));
+        return toParams(values);
+    }
+
+    public record ParameterRange(double min, double max, double initial, String meaning, String unit) {
+    }
+
+    public static Map<String, ParameterRange> readRanges(Path file) throws IOException {
         String csv = Files.readString(file);
         if (csv.startsWith("\uFEFF")) {
             csv = csv.substring(1);
@@ -39,7 +49,7 @@ public final class ModelParamsCsvReader {
                 }
             }
 
-            Map<String, Double> values = new LinkedHashMap<>();
+            Map<String, ParameterRange> ranges = new LinkedHashMap<>();
             for (CSVRecord row : parser) {
                 long line = row.getRecordNumber() + 1;
                 if (!row.isConsistent()) {
@@ -49,18 +59,18 @@ public final class ModelParamsCsvReader {
                 if (name.isBlank()) {
                     throw new IOException("第 " + line + " 行参数名为空");
                 }
-                if (values.containsKey(name)) {
+                if (ranges.containsKey(name)) {
                     throw new IOException("第 " + line + " 行参数重复：" + name);
                 }
-                values.put(name, readValue(row, name));
+                ranges.put(name, readRange(row, name));
             }
-            return toParams(values);
+            return Collections.unmodifiableMap(ranges);
         } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
             throw new IOException(file + "：" + e.getMessage(), e);
         }
     }
 
-    private static double readValue(CSVRecord row, String name) throws IOException {
+    private static ParameterRange readRange(CSVRecord row, String name) throws IOException {
         String range = row.get("参考范围");
         String[] bounds = range.split("[~～]", -1);
         if (bounds.length != 2) {
@@ -76,7 +86,8 @@ public final class ModelParamsCsvReader {
         if (value < min || value > max) {
             throw new IOException(name + " 初值 " + value + " 超出参考范围 " + range);
         }
-        return value;
+        return new ParameterRange(min, max, value, row.isMapped("含义") ? row.get("含义") : "",
+                row.isMapped("单位") ? row.get("单位") : "");
     }
 
     private static double number(String text, String field) throws IOException {
@@ -94,7 +105,8 @@ public final class ModelParamsCsvReader {
         }
     }
 
-    private static ModelParams toParams(Map<String, Double> values) throws IOException {
+    public static ModelParams toParams(Map<String, Double> source) throws IOException {
+        Map<String, Double> values = new LinkedHashMap<>(source);
         ModelParams params = new ModelParams();
         params.setK(take(values, "K"));
         params.setWum(take(values, "WUM"));

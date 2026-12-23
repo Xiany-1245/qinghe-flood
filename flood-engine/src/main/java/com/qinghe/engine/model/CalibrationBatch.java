@@ -59,6 +59,10 @@ public final class CalibrationBatch {
         return new CalibrationBatch(basin, List.copyOf(events));
     }
 
+    int getStepHours() {
+        return basin.getStepHours();
+    }
+
     public List<EventSimulation> simulate(ModelParams params) {
         List<EventSimulation> simulations = new ArrayList<>();
         for (EventData data : events) {
