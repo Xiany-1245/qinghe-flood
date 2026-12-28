@@ -1,7 +1,7 @@
-package com.qinghe.server.batch;
+package com.qinghe.server.utils;
 
-import com.qinghe.server.batch.BatchMapper.Event;
-import com.qinghe.server.batch.BatchMapper.Station;
+import com.qinghe.pojo.entity.FloodEvent;
+import com.qinghe.pojo.entity.Station;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 
@@ -16,7 +16,7 @@ import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.*;
 
-final class ObservationCsv {
+public final class ObservationCsv {
     private static final String TIME = "时间";
     private static final String P = "面雨量P(mm)";
     private static final String EM = "蒸发皿EM(mm)";
@@ -25,29 +25,29 @@ final class ObservationCsv {
             .withResolverStyle(ResolverStyle.STRICT);
     private static final CSVFormat CSV = CSVFormat.RFC4180.builder().setHeader().get();
 
-    record Reading(long stationId, Double rain) {}
-    record Row(int line, LocalDateTime time, Double rain, Double em, Double q,
+    public record Reading(long stationId, Double rain) {}
+    public record Row(int line, LocalDateTime time, Double rain, Double em, Double q,
                List<Reading> readings, Map<String, String> raw) {}
-    record Issue(Integer line, LocalDateTime time, String field, String raw, String kind, boolean blocking) {}
-    record Result(List<Row> rows, List<Issue> issues) {
-        int blockingCount() {
-            return (int) issues.stream().filter(Issue::blocking).count();
-        }
-
-        String status() {
+    public record Issue(Integer line, LocalDateTime time, String field, String raw, String kind, boolean blocking) {}
+    public record Result(List<Row> rows, List<Issue> issues) {
+        public String status() {
             if (rows.isEmpty()) return "REJECTED";
-            if (blockingCount() > 0) return "BLOCKED";
+            if (issues.stream().anyMatch(Issue::blocking)) return "BLOCKED";
             return issues.isEmpty() ? "READY" : "DEGRADED";
         }
+    }
+
+    private static String column(Station station) {
+        return "P_" + station.name() + "(mm)";
     }
 
     private static Result reject(Integer line, String field, String detail) {
         return new Result(List.of(), List.of(new Issue(line, null, field, detail, "FORMAT", true)));
     }
 
-    static Result parse(byte[] bytes, Event event, List<Station> stations) {
+    public static Result parse(byte[] bytes, FloodEvent event, List<Station> stations) {
         Set<String> required = new LinkedHashSet<>(List.of(TIME, P, EM, Q));
-        stations.forEach(s -> required.add(s.column()));
+        stations.forEach(s -> required.add(column(s)));
         if (stations.size() != 6 || required.size() != 10 ||
                 !event.start().plusHours((event.periods() - 1L) * event.stepHours()).equals(event.end())) {
             throw new IllegalStateException("请检查场次时间轴和六个雨量站配置");
@@ -86,7 +86,7 @@ final class ObservationCsv {
         return new Result(rows, issues);
     }
 
-    private static Row checkRow(Map<String, String> raw, int line, Event event,
+    private static Row checkRow(Map<String, String> raw, int line, FloodEvent event,
                                 List<Station> stations, List<Issue> issues) {
         LocalDateTime time = null;
         try {
@@ -104,7 +104,7 @@ final class ObservationCsv {
         BigDecimal weights = BigDecimal.ZERO;
         double weighted = 0;
         for (Station station : stations) {
-            Double rain = value(raw.get(station.column()), station.code(), line, time, false, issues);
+            Double rain = value(raw.get(column(station)), station.code(), line, time, false, issues);
             readings.add(new Reading(station.id(), rain));
             if (rain != null) {
                 weights = weights.add(station.weight());

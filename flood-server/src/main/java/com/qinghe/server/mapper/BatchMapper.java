@@ -1,27 +1,23 @@
-package com.qinghe.server.batch;
+package com.qinghe.server.mapper;
+
+import com.qinghe.pojo.entity.FloodEvent;
+import com.qinghe.pojo.entity.Station;
+import com.qinghe.server.utils.ObservationCsv;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
 public interface BatchMapper {
-    record Event(LocalDateTime start, LocalDateTime end, int periods, int stepHours) {}
-    record Station(long id, String code, String name, BigDecimal weight) {
-        String column() {
-            return "P_" + name + "(mm)";
-        }
-    }
-
     @Select("""
             SELECT e.start_at, e.end_at, e.period_count, b.step_hours
             FROM flood_event e JOIN basin b ON b.id = e.basin_id WHERE e.id = #{id}
             """)
-    Event event(long id);
+    FloodEvent event(long id);
 
     @Select("""
             SELECT s.id, s.code, s.name, s.weight FROM station s

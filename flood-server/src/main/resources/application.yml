@@ -5,7 +5,9 @@ spring:
   application:
     name: flood-server
   config:
-    import: "optional:file:${user.home}/.qinghe/flood-server.properties"
+    import:
+      - "optional:file:${user.home}/.qinghe/flood-server.properties"
+      - "optional:file:${user.home}/.qinghe/auth.properties"
   datasource:
     url: jdbc:mysql://${QINGHE_DB_HOST:127.0.0.1}:${QINGHE_DB_PORT:3306}/${QINGHE_DB_NAME:qinghe_flood}?connectionTimeZone=Asia/Shanghai&characterEncoding=UTF-8&sslMode=REQUIRED
     username: ${QINGHE_DB_USER:qinghe_app}
@@ -18,3 +20,7 @@ mybatis:
   mapper-locations: classpath*:mapper/**/*.xml
   configuration:
     map-underscore-to-camel-case: true
+
+qinghe:
+  jwt:
+    expires-in: 3600

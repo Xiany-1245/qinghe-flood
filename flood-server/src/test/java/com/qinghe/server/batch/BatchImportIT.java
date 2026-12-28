@@ -1,5 +1,7 @@
 package com.qinghe.server.batch;
 
+import com.qinghe.server.service.BatchImportService;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
