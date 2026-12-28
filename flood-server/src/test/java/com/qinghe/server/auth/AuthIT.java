@@ -18,6 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.springframework.mock.web.MockMultipartFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.UUID;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Map;
@@ -34,16 +38,12 @@ class AuthIT {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate db;
 
-    // 仅用于检查拦截器是否放行，不执行实际签发或导入。
+    // 仅用于检查拦截器是否放行，不执行实际签发。
     @RestController
     static class Probe {
         @RequireRole("LEADER")
         @PostMapping("/api/v1/forecasts/{id}/issue")
         public String issue() { return "ok"; }
-
-        @RequireRole("FORECASTER")
-        @PostMapping("/api/v1/batches")
-        public String upload() { return "ok"; }
 
         @PostMapping("/api/v1/unmarked")
         public String unmarked() { return "unexpected"; }
@@ -71,8 +71,10 @@ class AuthIT {
         for (String token : new String[]{forecaster, leader, admin}) {
             mvc.perform(post("/api/v1/forecasts/1/issue").header("Authorization", token))
                     .andExpect(status().is(token.equals(leader) ? 200 : 403));
-            mvc.perform(post("/api/v1/batches").header("Authorization", token))
-                    .andExpect(status().is(token.equals(forecaster) ? 200 : 403));
+            if (!token.equals(forecaster)) {
+                mvc.perform(multipart("/api/v1/batches").header("Authorization", token))
+                        .andExpect(status().isForbidden());
+            }
             mvc.perform(get("/api/v1/users").header("Authorization", token))
                     .andExpect(status().is(token.equals(admin) ? 200 : 403));
         }
@@ -81,6 +83,39 @@ class AuthIT {
                 .andExpect(jsonPath("$.items[0].passwordHash").doesNotExist());
         mvc.perform(post("/api/v1/unmarked").header("Authorization", admin))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    @Transactional
+    void uploadAndRetry() throws Exception {
+        String token = login("forecaster", "FORECASTER");
+        String key = UUID.randomUUID().toString();
+        String event = db.queryForObject("""
+                SELECT e.id FROM flood_event e JOIN basin b ON b.id=e.basin_id
+                WHERE b.code='QINGHE' AND e.code='event1'
+                """, String.class);
+        byte[] bytes = Files.readAllBytes(Path.of("../flood-engine/src/test/resources/events/event1.csv"));
+        var csv = new MockMultipartFile("file", "event1.csv", "text/csv", bytes);
+        var broken = new MockMultipartFile("file", "event1.csv", "text/csv", "bad,header".getBytes());
+        String url = "/api/v1/batches";
+        mvc.perform(multipart(url).file(csv).param("eventId", event)).andExpect(status().isUnauthorized());
+        mvc.perform(multipart(url).file(csv).param("eventId", event).header("Authorization", token))
+                .andExpect(status().isBadRequest());
+        var upload = multipart(url).file(csv).param("eventId", event).header("Authorization", token)
+                .header("Idempotency-Key", key);
+        var first = mvc.perform(upload).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("READY")).andExpect(jsonPath("$.rowCount").value(40))
+                .andReturn().getResponse();
+        mvc.perform(upload).andExpect(status().isCreated()).andExpect(content().bytes(first.getContentAsByteArray()));
+        mvc.perform(multipart(url).file(broken).param("eventId", event).header("Authorization", token)
+                .header("Idempotency-Key", key)).andExpect(status().isConflict());
+        mvc.perform(multipart(url).file(broken).param("eventId", event).header("Authorization", token)
+                .header("Idempotency-Key", key + "-bad")).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("CSV_INVALID")).andExpect(jsonPath("$.batchId").isNumber())
+                .andExpect(jsonPath("$.field").value("时间"));
+        mvc.perform(multipart(url).file(csv).param("eventId", Long.toString(Long.MAX_VALUE))
+                .header("Authorization", token).header("Idempotency-Key", key + "-unknown"))
+                .andExpect(status().isNotFound());
     }
 
     @Test

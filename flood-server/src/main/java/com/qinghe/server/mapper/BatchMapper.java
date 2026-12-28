@@ -13,6 +13,23 @@ import java.util.List;
 
 @Mapper
 public interface BatchMapper {
+    // 同一预报员的重复上传串行检查，避免并发创建两个批次。
+    @Select("SELECT id FROM sys_user WHERE id = #{actorId} FOR UPDATE")
+    long lockActor(long actorId);
+
+    @Select("""
+            SELECT detail FROM audit_log
+            WHERE actor_id = #{actorId} AND action_code = 'CSV_IMPORT'
+              AND object_type = 'IMPORT_REQUEST' AND object_key = BINARY #{key}
+            """)
+    String findImport(long actorId, String key);
+
+    @Insert("""
+            INSERT INTO audit_log(actor_id, object_type, object_key, action_code, detail, occurred_at)
+            VALUES(#{actorId}, 'IMPORT_REQUEST', #{key}, 'CSV_IMPORT', #{detail}, CURRENT_TIMESTAMP(3))
+            """)
+    void logImport(long actorId, String key, String detail);
+
     @Select("""
             SELECT e.start_at, e.end_at, e.period_count, b.step_hours
             FROM flood_event e JOIN basin b ON b.id = e.basin_id WHERE e.id = #{id}
