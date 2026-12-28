@@ -16,6 +16,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -73,7 +74,8 @@ public class BatchImportService {
         mapper.insertBatch(eventId, fileName, hash, result.status(), now);
         long batchId = mapper.lastId();
         for (var row : result.rows()) {
-            mapper.insertRow(batchId, row, json.writeValueAsString(row.raw()));
+            var raw = Map.of("columns", row.raw().keySet(), "cells", row.raw().values());
+            mapper.insertRow(batchId, row, json.writeValueAsString(raw));
             mapper.insertRain(mapper.lastId(), row.readings());
         }
         var keys = new HashSet<String>();

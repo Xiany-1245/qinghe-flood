@@ -147,4 +147,57 @@ class AuthIT {
         db.update("UPDATE sys_user SET role_code='LEADER', enabled=0 WHERE username='leader'");
         mvc.perform(get("/api/v1/auth/me").header("Authorization", token)).andExpect(status().isUnauthorized());
     }
+
+    @Test
+    @Transactional
+    void queryImportedBatch() throws Exception {
+        String forecaster = login("forecaster", "FORECASTER");
+        String leader = login("leader", "LEADER");
+        String admin = login("admin", "ADMIN");
+        String event = db.queryForObject("""
+                SELECT e.id FROM flood_event e JOIN basin b ON b.id=e.basin_id
+                WHERE b.code='QINGHE' AND e.code='event1'
+                """, String.class);
+        String name = "event1_缺测.csv";
+        var file = new MockMultipartFile("file", name, "text/csv",
+                Files.readAllBytes(Path.of("../flood-engine/src/test/resources/events", name)));
+        String url = "/api/v1/batches";
+        var response = mvc.perform(multipart(url).file(file).param("eventId", event)
+                        .header("Authorization", forecaster).header("Idempotency-Key", UUID.randomUUID()))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        var batch = json.readTree(response.getContentAsByteArray());
+        String id = batch.path("batchId").asText();
+        String detail = url + "/" + id;
+        String observations = detail + "/observations";
+        String issues = "/api/v1/quality-issues";
+        for (String path : new String[]{url, detail, observations, issues}) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).header("Authorization", admin)).andExpect(status().isForbidden());
+        }
+        mvc.perform(get(url).header("Authorization", leader).param("eventId", event)
+                        .param("status", "BLOCKED").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].batchId").value(batch.get("batchId").asInt()));
+        mvc.perform(get(detail).header("Authorization", forecaster))
+                .andExpect(status().isOk()).andExpect(content().json(batch.toString()));
+        mvc.perform(get(observations).header("Authorization", leader).param("size", "1").param("page", "17"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(40))
+                .andExpect(jsonPath("$.items[0].lineNo").value(18))
+                .andExpect(jsonPath("$.items[0].time").value("2023-06-26T00:00:00+08:00"))
+                .andExpect(jsonPath("$.items[0].stationRain.length()").value(6))
+                .andExpect(jsonPath("$.items[0].stationRain[4].rainMm").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.items[0].rawRow[5]").value(""));
+        mvc.perform(get(observations).header("Authorization", forecaster).param("lineNo", "30")
+                        .param("from", "2023-06-28T16:00:00Z").param("to", "2023-06-29T00:00:00+08:00"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].emMm").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.items[0].rawRow[8]").value("-999.0"));
+        mvc.perform(get(issues).header("Authorization", leader).param("batchId", id)
+                        .param("resolved", "false").param("blocking", "true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].field").value("EM"))
+                .andExpect(jsonPath("$.items[0].blocking").value(true))
+                .andExpect(jsonPath("$.items[0].resolvedAt").doesNotHaveJsonPath());
+        mvc.perform(get(url).header("Authorization", leader).param("size", "101")).andExpect(status().isBadRequest());
+        mvc.perform(get(url + "/" + Long.MAX_VALUE).header("Authorization", leader)).andExpect(status().isNotFound());
+    }
 }
