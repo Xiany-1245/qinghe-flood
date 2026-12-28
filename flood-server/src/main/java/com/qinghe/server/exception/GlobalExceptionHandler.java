@@ -27,6 +27,7 @@ public class GlobalExceptionHandler {
             case 403 -> "FORBIDDEN";
             case 404 -> "NOT_FOUND";
             case 409 -> "CONFLICT";
+            case 422 -> "VALIDATION_ERROR";
             default -> "REQUEST_ERROR";
         };
         return ResponseEntity.status(ex.getStatusCode()).body(ApiError.of(code, ex.getReason()));

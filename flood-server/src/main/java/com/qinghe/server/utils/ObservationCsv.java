@@ -17,18 +17,23 @@ import java.time.format.ResolverStyle;
 import java.util.*;
 
 public final class ObservationCsv {
-    private static final String TIME = "时间";
-    private static final String P = "面雨量P(mm)";
-    private static final String EM = "蒸发皿EM(mm)";
-    private static final String Q = "实测流量Q(m3/s)";
-    private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
+    public static final String TIME = "时间";
+    public static final String P = "面雨量P(mm)";
+    public static final String EM = "蒸发皿EM(mm)";
+    public static final String Q = "实测流量Q(m3/s)";
+    public static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
             .withResolverStyle(ResolverStyle.STRICT);
     private static final CSVFormat CSV = CSVFormat.RFC4180.builder().setHeader().get();
 
     public record Reading(long stationId, Double rain) {}
     public record Row(int line, LocalDateTime time, Double rain, Double em, Double q,
                List<Reading> readings, Map<String, String> raw) {}
-    public record Issue(Integer line, LocalDateTime time, String field, String raw, String kind, boolean blocking) {}
+    public record Issue(Integer line, LocalDateTime time, String field, String raw, String kind, boolean blocking) {
+        public String key() {
+            String position = time == null ? "line-" + line : time.toString();
+            return position + ":" + field + ":" + kind;
+        }
+    }
     public record Result(List<Row> rows, List<Issue> issues) {
         public String status() {
             if (rows.isEmpty()) return "REJECTED";
@@ -37,7 +42,7 @@ public final class ObservationCsv {
         }
     }
 
-    private static String column(Station station) {
+    public static String column(Station station) {
         return "P_" + station.name() + "(mm)";
     }
 
@@ -80,6 +85,17 @@ public final class ObservationCsv {
             return reject(line == 1 ? null : line, "CSV", "UTF-8 编码或 CSV 结构错误");
         }
         if (rows.isEmpty()) return reject(null, "CSV", "没有观测数据");
+        return summarize(event, rows, issues);
+    }
+
+    public static Result recheck(Map<Integer, Map<String, String>> data, FloodEvent event, List<Station> stations) {
+        List<Row> rows = new ArrayList<>();
+        List<Issue> issues = new ArrayList<>();
+        data.forEach((line, values) -> rows.add(checkRow(values, line, event, stations, issues)));
+        return summarize(event, rows, issues);
+    }
+
+    private static Result summarize(FloodEvent event, List<Row> rows, List<Issue> issues) {
         if (rows.size() != event.periods()) {
             issues.add(new Issue(null, null, "periodCount", String.valueOf(rows.size()), "TIME", true));
         }

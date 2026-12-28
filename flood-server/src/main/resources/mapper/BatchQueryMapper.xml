@@ -6,7 +6,7 @@
                (SELECT COUNT(*) FROM observation WHERE batch_id = b.id) AS row_count,
                (SELECT COUNT(*) FROM quality_issue
                 WHERE batch_id = b.id AND blocking = 1 AND resolved_at IS NULL) AS blocking_count,
-               (SELECT COUNT(*) FROM quality_issue WHERE batch_id = b.id) AS issue_count,
+               (SELECT COUNT(*) FROM quality_issue WHERE batch_id = b.id AND resolved_at IS NULL) AS issue_count,
                b.imported_at
         FROM import_batch b
     </sql>

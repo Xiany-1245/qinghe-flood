@@ -81,10 +81,8 @@ public class BatchImportService {
         var keys = new HashSet<String>();
         int blocking = 0;
         for (var issue : result.issues()) {
-            String position = issue.time() == null ? "line-" + issue.line() : issue.time().toString();
-            String key = position + ":" + issue.field() + ":" + issue.kind();
-            if (!keys.add(key)) continue;
-            mapper.insertIssue(batchId, issue, key, now);
+            if (!keys.add(issue.key())) continue;
+            mapper.addIssue(batchId, issue, now);
             if (issue.blocking()) blocking++;
         }
         var batch = new BatchVO(batchId, eventId, fileName, result.status(), result.rows().size(),

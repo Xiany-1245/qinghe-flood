@@ -1,6 +1,9 @@
 package com.qinghe.server.controller;
 
+import com.qinghe.pojo.dto.CorrectionDTO;
+import com.qinghe.pojo.vo.BatchVO;
 import com.qinghe.pojo.vo.UserVO;
+import com.qinghe.server.service.BatchQualityService;
 import com.qinghe.server.annotation.RequireRole;
 import com.qinghe.server.service.BatchImportService;
 import org.springframework.http.MediaType;
@@ -16,8 +19,10 @@ import java.util.UUID;
 @RequestMapping("/api/v1/batches")
 public class BatchController {
     private final BatchImportService service;
+    private final BatchQualityService quality;
 
-    public BatchController(BatchImportService service) {
+    public BatchController(BatchImportService service, BatchQualityService quality) {
+        this.quality = quality;
         this.service = service;
     }
 
@@ -34,5 +39,20 @@ public class BatchController {
                     "traceId", UUID.randomUUID().toString(), "batchId", result.batch().batchId()));
         }
         return ResponseEntity.status(201).body(result.batch());
+    }
+
+    @RequireRole("FORECASTER")
+    @PostMapping("/{batchId}/corrections")
+    public BatchVO correct(@PathVariable long batchId, @RequestAttribute("currentUser") UserVO user,
+                           @RequestHeader("Idempotency-Key") String key,
+                           @RequestBody CorrectionDTO request) throws IOException {
+        return quality.correct(batchId, user.userId(), key, request);
+    }
+
+    @RequireRole("FORECASTER")
+    @PostMapping("/{batchId}/checks")
+    public BatchVO check(@PathVariable long batchId, @RequestAttribute("currentUser") UserVO user,
+                         @RequestHeader("Idempotency-Key") String key) throws IOException {
+        return quality.check(batchId, user.userId(), key);
     }
 }
