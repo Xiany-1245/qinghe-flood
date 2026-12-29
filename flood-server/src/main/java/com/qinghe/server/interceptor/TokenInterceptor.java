@@ -52,6 +52,7 @@ public class TokenInterceptor implements HandlerInterceptor {
         var user = users.find(claims.getSubject());
         if (claims.getExpiration() == null || user == null || !user.enabled()
                 || !Long.toString(user.userId()).equals(claims.get("uid"))
+                || !Long.toString(user.authVersion()).equals(claims.getOrDefault("ver", "0"))
                 || !user.role().equals(claims.get("role"))) {
             throw new JwtException("登录身份已失效");
         }

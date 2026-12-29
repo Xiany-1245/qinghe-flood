@@ -1,6 +1,8 @@
 package com.qinghe.server.mapper;
 
 import com.qinghe.pojo.vo.UserVO;
+import com.qinghe.pojo.dto.UserRequest;
+import org.apache.ibatis.annotations.Update;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -11,7 +13,27 @@ import java.util.List;
 
 @Mapper
 public interface UserMapper {
-    String COLUMNS = "SELECT id, username, display_name, role_code, enabled FROM sys_user ";
+    // 账号修改后使用新的登录版本，旧令牌无法恢复使用。
+    String COLUMNS = """
+            SELECT u.id,u.username,u.display_name,u.role_code,u.enabled,
+                   COALESCE((SELECT MAX(a.id) FROM audit_log a
+                             WHERE a.object_type='USER' AND a.object_key=CAST(u.id AS CHAR)
+                               AND a.action_code='USER_UPDATE'),0) auth_version
+            FROM sys_user u
+            """;
+
+    @Select(COLUMNS + " WHERE u.id=#{id} FOR UPDATE")
+    UserVO lock(long id);
+
+    @Select("SELECT id FROM sys_user WHERE enabled=1 AND role_code='ADMIN' FOR UPDATE")
+    List<Long> admins();
+
+    @Update("""
+            UPDATE sys_user SET display_name=#{input.displayName},role_code=#{input.role},
+                   enabled=#{input.enabled},password_hash=COALESCE(#{hash},password_hash)
+            WHERE id=#{id}
+            """)
+    void update(long id, UserRequest.Update input, String hash);
 
     @Select(COLUMNS + "WHERE username = #{username}")
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)

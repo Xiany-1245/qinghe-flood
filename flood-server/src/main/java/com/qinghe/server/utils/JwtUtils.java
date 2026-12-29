@@ -32,6 +32,7 @@ public class JwtUtils {
         Instant now = Instant.now();
         return Jwts.builder().issuer(ISSUER).subject(user.username())
                 .claim("uid", Long.toString(user.userId())).claim("role", user.role())
+                .claim("ver", Long.toString(user.authVersion()))
                 .id(UUID.randomUUID().toString()).issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusSeconds(expiresIn)))
                 .signWith(key, Jwts.SIG.HS256).compact();

@@ -12,7 +12,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Set;
+import com.qinghe.pojo.dto.UserRequest;
+import org.apache.commons.codec.digest.HmacAlgorithms;
+import org.apache.commons.codec.digest.HmacUtils;
+import org.springframework.beans.factory.annotation.Value;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -21,8 +25,13 @@ public class UserService {
     private final PasswordEncoder passwords;
     private final JwtUtils jwt;
     private final String dummyHash;
+    private final VersionAudit audit;
+    private final String secret;
 
-    public UserService(UserMapper users, PasswordEncoder passwords, JwtUtils jwt) {
+    public UserService(UserMapper users, PasswordEncoder passwords, JwtUtils jwt, VersionAudit audit,
+                       @Value("${qinghe.jwt.secret}") String secret) {
+        this.audit = audit;
+        this.secret = secret;
         this.users = users;
         this.passwords = passwords;
         this.jwt = jwt;
@@ -46,11 +55,37 @@ public class UserService {
     }
 
     public PageResult<UserVO> list(int page, int size, String role, Boolean enabled) {
-        if (page < 1 || size < 1 || size > 100
-                || (role != null && !Set.of("FORECASTER", "LEADER", "ADMIN").contains(role))) {
-            throw new IllegalArgumentException("分页参数或角色不合法");
-        }
         return new PageResult<>(users.list(role, enabled, size, (page - 1L) * size),
                 page, size, users.count(role, enabled));
+    }
+
+    public UserVO create(long actor, String key, UserRequest.Create input) {
+        var request = auditInput(input, key, input.password());
+        return audit.write(actor, key, "USER_CREATE", input.username(), null, request, UserVO.class, () -> {
+            users.insert(input.username(), input.displayName(), passwords.encode(input.password()), input.role().name());
+            return users.find(input.username());
+        });
+    }
+
+    public UserVO update(long actor, String key, long id, UserRequest.Update input) {
+        var request = auditInput(input, key, input.password());
+        String reason = input.password() == null ? null : "管理员重置密码";
+        return audit.change(actor, key, "USER_UPDATE", id, reason, request, UserVO.class, () -> users.lock(id), () -> {
+            // 至少保留一个可登录的管理员。
+            if (actor == id && (!input.enabled() || input.role() != UserRequest.Role.ADMIN)
+                    && users.admins().size() == 1) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "请先启用另一名管理员");
+            }
+            String hash = input.password() == null ? null : passwords.encode(input.password());
+            users.update(id, input, hash);
+            return users.lock(id);
+        });
+    }
+
+    // 用请求号和带密钥的摘要识别重复提交，审计中不保存密码。
+    private Object auditInput(Object input, String key, String password) {
+        if (password == null) return input;
+        var hmac = new HmacUtils(HmacAlgorithms.HMAC_SHA_256, secret);
+        return Map.of("input", input, "tag", hmac.hmacHex("user:" + key + ":" + password));
     }
 }

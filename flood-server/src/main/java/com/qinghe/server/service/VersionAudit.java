@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.function.Supplier;
 
 import static org.springframework.http.HttpStatus.CONFLICT;
@@ -27,6 +28,18 @@ public class VersionAudit {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public <T> T write(long actor, String key, String action, String objectKey, String reason,
                        Object request, Class<T> type, Supplier<T> operation) {
+        return save(actor, key, action, objectKey, reason, request, type, null, operation);
+    }
+
+    // 更新前锁定原记录，保存修改前后的内容。
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public <T> T change(long actor, String key, String action, long id, String reason, Object request,
+                        Class<T> type, Supplier<T> load, Supplier<T> operation) {
+        return save(actor, key, action, String.valueOf(id), reason, request, type, load, operation);
+    }
+
+    private <T> T save(long actor, String key, String action, String objectKey, String reason,
+                       Object request, Class<T> type, Supplier<T> load, Supplier<T> operation) {
         if (!key.matches("[A-Za-z0-9._:-]{1,80}")) throw new IllegalArgumentException("请求号格式错误");
         mapper.lockActor(actor);
         try {
@@ -43,9 +56,17 @@ public class VersionAudit {
                 return json.readerFor(type).without(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
                         .readValue(saved.path("resultJson").asText());
             }
+            Map<String, Object> detail = new LinkedHashMap<>();
+            if (load != null) {
+                T original = load.get();
+                if (original == null) throw new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "记录不存在");
+                detail.put("before", original);
+            }
             T result = operation.get();
-            var detail = Map.of("key", key, "target", objectKey, "requestJson", input,
-                    "resultJson", json.writeValueAsString(result));
+            detail.put("key", key);
+            detail.put("target", objectKey);
+            detail.put("requestJson", input);
+            detail.put("resultJson", json.writeValueAsString(result));
             mapper.audit(actor, action.split("_")[0], objectKey, action, reason, json.writeValueAsString(detail));
             return result;
         } catch (IOException ex) {

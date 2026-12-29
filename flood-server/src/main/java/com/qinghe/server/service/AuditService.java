@@ -50,6 +50,18 @@ public class AuditService {
             case "BATCH_CHECK" -> Map.of("after", data.at("/result/status").asText());
             case "BATCH_CORRECT" -> Map.of("fields", corrections(data, stations),
                     "after", data.at("/result/status").asText());
+            case "USER_CREATE" -> Map.of("after", json.readTree(data.get("resultJson").asText()).path("role").asText());
+            case "USER_UPDATE", "BASIN_THRESHOLDS" -> {
+                var before = data.path("before");
+                var after = json.readTree(data.get("resultJson").asText());
+                List<Change> fields = new ArrayList<>();
+                for (String key : List.of("displayName", "role", "enabled", "warnQ", "guaranteeQ")) {
+                    if (!before.path(key).equals(after.path(key))) {
+                        fields.add(new Change(key, before.path(key).asText(), after.path(key).asText()));
+                    }
+                }
+                yield Map.of("fields", fields);
+            }
             case "JOB_CREATE", "JOB_UPDATE" -> {
                 var job = json.readTree(data.get("resultJson").asText());
                 yield Map.of("after", job.path("enabled").asBoolean() ? "ENABLED" : "DISABLED");
