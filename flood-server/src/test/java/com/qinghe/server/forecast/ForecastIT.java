@@ -1,0 +1,105 @@
+package com.qinghe.server.forecast;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qinghe.server.mapper.ForecastMapper;
+import com.qinghe.server.mapper.UserMapper;
+import com.qinghe.server.service.*;
+import com.qinghe.server.utils.JwtUtils;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClientException;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
+@Transactional
+class ForecastIT {
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate db;
+    @Autowired ObjectMapper json;
+    @Autowired JwtUtils jwt;
+    @Autowired UserMapper users;
+    @Autowired ForecastMapper mapper;
+    @Autowired BatchImportService imports;
+    @Autowired ForecastWorker worker;
+    @Autowired ForecastResultService results;
+    String token;
+    long batch;
+    long scheme;
+
+    @BeforeEach
+    void prepare() throws Exception {
+        token = "Bearer " + jwt.generate(users.find("forecaster"));
+        long event = db.queryForObject("SELECT id FROM flood_event WHERE code='event4'", Long.class);
+        scheme = db.queryForObject("SELECT id FROM scheme WHERE default_slot=1", Long.class);
+        var file = Path.of("../flood-engine/src/test/resources/events/event4.csv");
+        batch = imports.importCsv(event, "event4.csv", Files.readAllBytes(file)).batchId();
+    }
+
+    private long submit(String key, String date, int expected) throws Exception {
+        var body = Map.of("batchId", batch, "schemeId", scheme, "forecastAt", date);
+        var response = mvc.perform(post("/api/v1/forecasts").header("Authorization", token)
+                        .header("Idempotency-Key", key).contentType("application/json")
+                        .content(json.writeValueAsBytes(body)))
+                .andExpect(status().is(expected)).andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray()).path("taskId").asLong();
+    }
+
+    @Test
+    void event4() throws Exception {
+        String key = UUID.randomUUID().toString();
+        String date = "2023-08-27T00:00:00+08:00";
+        long id = submit(key, date, 202);
+        assertEquals(id, submit(key, date, 202));
+        submit(key, "2023-08-27T06:00:00+08:00", 409);
+        assertFalse(mapper.snapshot(id).input().contains("observedQ"));
+        worker.run(id);
+        worker.run(id);
+        var response = mvc.perform(get("/api/v1/forecasts/" + id).header("Authorization", token))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var detail = json.readTree(response.getContentAsByteArray());
+        assertEquals("READY", detail.path("status").asText(), detail.toString());
+        assertEquals("NORMAL", detail.path("severity").asText());
+        assertEquals(407.0080512723139, detail.path("peakQ").asDouble(), 1e-9);
+        assertEquals("2023-08-30T00:00:00+08:00", detail.path("peakAt").asText());
+        assertEquals(0.9984638170062344, detail.at("/metrics/dc").asDouble(), 1e-9);
+        assertEquals(4.461570607106591, detail.at("/metrics/rmse").asDouble(), 1e-9);
+        var baseline = Files.readAllLines(Path.of("../results/event4_validation.csv"));
+        var points = detail.path("points");
+        assertEquals(40, points.size());
+        for (int i = 0; i < points.size(); i++) {
+            double expected = Double.parseDouble(baseline.get(i + 1).split(",")[2]);
+            assertEquals(expected, points.get(i).path("simulatedQ").asDouble(), 1e-9);
+        }
+    }
+
+    @Test
+    void failedAttempts() throws Exception {
+        long id = submit(UUID.randomUUID().toString(), "2023-08-27T00:00:00+08:00", 202);
+        var offline = mock(ModelService.class);
+        when(offline.simulate(anyString(), any())).thenThrow(new RestClientException("服务不可用"));
+        new ForecastWorker(mapper, offline, results, json).run(id);
+        verify(offline, times(3)).simulate(anyString(), any());
+        assertEquals("FAILED", mapper.detail(id).getStatus());
+        assertTrue(mapper.points(id).isEmpty());
+        assertEquals(3, db.queryForObject("SELECT COUNT(*) FROM audit_log WHERE task_id=? AND action_code='MODEL_ATTEMPT'",
+                Integer.class, id));
+        assertTrue(db.queryForObject("SELECT COUNT(*) FROM inbox WHERE event_key=?", Integer.class, "FAILED:" + id) >= 2);
+    }
+}

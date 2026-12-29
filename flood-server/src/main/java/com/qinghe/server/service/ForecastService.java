@@ -1,0 +1,106 @@
+package com.qinghe.server.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.qinghe.pojo.dto.ForecastRequest;
+import com.qinghe.pojo.dto.SimulationRequest;
+import com.qinghe.pojo.vo.ForecastDetail;
+import com.qinghe.pojo.vo.ForecastDetail.Receipt;
+import com.qinghe.server.mapper.*;
+import lombok.RequiredArgsConstructor;
+import org.apache.commons.codec.digest.DigestUtils;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.Map;
+import static org.springframework.http.HttpStatus.*;
+
+@Service
+@RequiredArgsConstructor
+public class ForecastService {
+    private final ForecastMapper forecasts;
+    private final BatchMapper batches;
+    private final BatchQualityMapper quality;
+    private final BatchQueryMapper query;
+    private final SchemeMapper schemes;
+    private final VersionMapper versions;
+    private final ObjectMapper json;
+
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
+    public Receipt submit(long actor, String key, ForecastRequest request) throws JsonProcessingException {
+        // 相同预报员重复提交时返回首次回执。
+        String requestKey = "manual:" + actor + ":" + DigestUtils.sha256Hex(key);
+        String body = json.writer(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).writeValueAsString(request);
+        batches.lockActor(actor);
+        var previous = forecasts.previous(requestKey);
+        if (previous != null) {
+            if (!body.equals(previous.requestJson())) {
+                throw new ResponseStatusException(CONFLICT, "该幂等键已用于其他起报请求");
+            }
+            return new Receipt(previous.taskId(), "BUSINESS", "QUEUED");
+        }
+
+        quality.lockBatch(request.batchId());
+        var batch = query.detail(request.batchId());
+        forecasts.lockScheme(request.schemeId());
+        var scheme = schemes.detail(request.schemeId());
+        if (batch == null || scheme == null) {
+            throw new ResponseStatusException(NOT_FOUND, "批次或方案不存在");
+        }
+        if (batch.blockingCount() > 0 || !List.of("READY", "DEGRADED").contains(batch.status())) {
+            return null;
+        }
+        if (!"ACTIVE".equals(scheme.getStatus())) {
+            throw new ResponseStatusException(CONFLICT, "请选择已启用的预报方案");
+        }
+        if (request.sourceId() != null && !forecasts.canRestart(request.sourceId(), batch.eventId())) {
+            throw new ResponseStatusException(CONFLICT, "原任务不属于本场洪水或不能重新起报");
+        }
+
+        // 组装模型输入，单独保存有效实测流量。
+        var event = forecasts.event(batch.eventId());
+        var model = versions.model(scheme.getModelId());
+        var parameters = versions.parameter(scheme.getParamId());
+        Map<String, Double> state = request.initialState();
+        if (state == null) {
+            state = json.readValue(event.initialState(), new TypeReference<>() {});
+        }
+        var rows = forecasts.readings(batch.batchId());
+        var weather = rows.stream().map(row ->
+                new SimulationRequest.WeatherPoint(row.time(), row.rain(), row.em())).toList();
+        var input = new SimulationRequest(model.versionCode(),
+                new SimulationRequest.Basin(event.areaKm2(), event.stepHours()), parameters.getValues(), state, weather);
+        var reference = rows.stream().map(row ->
+                row.observedQ() != null && row.observedQ() >= 0 ? row.observedQ() : null).toList();
+
+        // 冻结方案版本、流域配置、原始状态及质控依据。
+        var notes = query.issues(batch.batchId(), false, null, 0, batch.issueCount()).stream()
+                .map(i -> (i.lineNo() == null ? "" : "第" + i.lineNo() + "行 ") + i.field() + " " + i.kind()).toList();
+        var provenance = Map.of("actorId", actor, "requestJson", body, "event", event,
+                "stations", batches.stations(batch.eventId()), "batch", batch, "scheme", scheme,
+                "model", model, "parameterVersion", parameters.getVersionCode(), "qualityNotes", notes,
+                "correctionIds", forecasts.corrections(String.valueOf(batch.batchId())));
+        forecasts.create(requestKey, request);
+        long id = batches.lastId();
+        forecasts.freeze(id, json.writeValueAsString(input), json.writeValueAsString(reference),
+                json.writeValueAsString(provenance));
+        forecasts.audit(id, actor, "FORECAST_CREATE", request.changeReason(), body);
+        return new Receipt(id, "BUSINESS", "QUEUED");
+    }
+
+    public ForecastDetail detail(long id) {
+        var task = forecasts.detail(id);
+        if (task == null) {
+            throw new ResponseStatusException(NOT_FOUND, "预报任务不存在");
+        }
+        if (task.getPeakQ() != null) {
+            task.setPoints(forecasts.points(id));
+        }
+        return task;
+    }
+}
