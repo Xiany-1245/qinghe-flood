@@ -97,4 +97,86 @@ class JobIT {
         input.put("kind", "HEALTH");
         save(null, "extra", 400);
     }
+
+    @Autowired JobWorker worker;
+    @Autowired JobRunService runs;
+    @Autowired BatchImportService imports;
+    @Autowired ForecastWorker forecasts;
+
+    private long create(String kind) throws Exception {
+        input.put("code", "TEST-" + UUID.randomUUID());
+        input.put("kind", kind);
+        if (!kind.equals("FORECAST")) {
+            input.remove("eventId");
+            input.remove("schemeId");
+        }
+        return save(null, UUID.randomUUID().toString(), 201).get("jobId").asLong();
+    }
+
+    private long start(long job, String key) throws Exception {
+        var result = mvc.perform(post("/api/v1/jobs/{id}/runs", job).header("Authorization", admin)
+                        .header("Idempotency-Key", key))
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("WAITING"))
+                .andReturn().getResponse();
+        long id = json.readTree(result.getContentAsByteArray()).get("runId").asLong();
+        assertEquals("/api/v1/job-runs/" + id, result.getHeader("Location"));
+        return id;
+    }
+
+    @Test
+    void manualExecutionAndHistory() throws Exception {
+        input.put("enabled", false);
+        long job = create("HEALTH");
+        long id = start(job, "run-1");
+        assertEquals(id, start(job, "run-1"));
+        worker.execute(id);
+        worker.execute(id);
+        mvc.perform(get("/api/v1/job-runs/{id}", id).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SUCCESS"))
+                .andExpect(jsonPath("$.elapsedMs").isNumber());
+        mvc.perform(get("/api/v1/job-runs").header("Authorization", admin).param("jobId", String.valueOf(job)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].runId").value(id));
+        mvc.perform(get("/api/v1/job-runs").header("Authorization", "Bearer " + jwt.generate(users.find("leader"))))
+                .andExpect(status().isForbidden());
+        long report = start(create("REPORT"), "report");
+        worker.execute(report);
+        assertEquals("SUCCESS", runs.detail(report).status());
+        assertEquals("UP", db.queryForObject("SELECT metrics->>'$.services.model' FROM daily_report WHERE run_id=?",
+                String.class, report));
+    }
+
+    @Test
+    void forecastAndRemind() throws Exception {
+        long event = db.queryForObject("SELECT id FROM flood_event WHERE code='event1'", Long.class);
+        var path = java.nio.file.Path.of("../flood-engine/src/test/resources/events");
+        imports.importCsv(event, "event1.csv", java.nio.file.Files.readAllBytes(path.resolve("event1.csv")));
+        input.put("eventId", event);
+        input.put("schemeId", db.queryForObject("SELECT id FROM scheme WHERE default_slot=1", Long.class));
+        long job = create("FORECAST");
+        long run = start(job, "forecast");
+        worker.execute(run);
+        var result = runs.detail(run);
+        assertEquals("SUCCESS", result.status(), result.error());
+        assertNotNull(result.taskId());
+        long task = result.taskId();
+        forecasts.run(task);
+        assertEquals("READY", db.queryForObject("SELECT status FROM forecast_task WHERE id=?", String.class, task));
+        db.update("UPDATE forecast_task SET status='REVIEW' WHERE id=?", task);
+        long reminder = start(create("REMIND"), "remind");
+        worker.execute(reminder);
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM inbox WHERE event_key=? AND user_id=?",
+                Integer.class, "REMINDER:" + reminder + ":" + task, users.find("leader").userId()));
+
+        // 最新批次被阻断时，不回退到旧批次。
+        imports.importCsv(event, "missing.csv", java.nio.file.Files.readAllBytes(path.resolve("event1_缺测.csv")));
+        long qc = start(create("QC"), "inspect");
+        worker.execute(qc);
+        assertEquals("SUCCESS", runs.detail(qc).status());
+        long failed = start(job, "blocked");
+        worker.execute(failed);
+        assertEquals("FAILED", runs.detail(failed).status());
+        assertNull(runs.detail(failed).taskId());
+        assertTrue(runs.detail(failed).error().contains("最新批次"));
+    }
 }

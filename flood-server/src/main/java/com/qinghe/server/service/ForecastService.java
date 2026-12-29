@@ -53,6 +53,17 @@ public class ForecastService {
             return new Receipt(previous.taskId(), "BUSINESS", "QUEUED");
         }
 
+        return create(actor, requestKey, request, body, null);
+    }
+
+    // 自动起报与手动起报共用质控、方案检查和快照生成。
+    @Transactional(rollbackFor = Exception.class)
+    public Receipt scheduled(long runId, ForecastRequest request) throws JsonProcessingException {
+        return create(null, "scheduled:" + runId, request, json.writeValueAsString(request), runId);
+    }
+
+    private Receipt create(Long actor, String requestKey, ForecastRequest request, String body, Long runId)
+            throws JsonProcessingException {
         quality.lockBatch(request.batchId());
         var batch = query.detail(request.batchId());
         forecasts.lockScheme(request.schemeId());
@@ -89,11 +100,11 @@ public class ForecastService {
         // 冻结方案版本、流域配置、原始状态及质控依据。
         var notes = query.issues(batch.batchId(), false, null, 0, batch.issueCount()).stream()
                 .map(i -> (i.lineNo() == null ? "" : "第" + i.lineNo() + "行 ") + i.field() + " " + i.kind()).toList();
-        var provenance = Map.of("actorId", actor, "requestJson", body, "event", event,
+        var provenance = Map.of(actor == null ? "runId" : "actorId", actor == null ? runId : actor, "requestJson", body, "event", event,
                 "stations", batches.stations(batch.eventId()), "batch", batch, "scheme", scheme,
                 "model", model, "parameterVersion", parameters.getVersionCode(), "qualityNotes", notes,
                 "correctionIds", forecasts.corrections(String.valueOf(batch.batchId())));
-        forecasts.create(requestKey, request);
+        forecasts.create(requestKey, request, runId);
         long id = batches.lastId();
         forecasts.freeze(id, json.writeValueAsString(input), json.writeValueAsString(reference),
                 json.writeValueAsString(provenance));

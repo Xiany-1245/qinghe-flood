@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.qinghe.server.mapper.ReportMapper">
+    <!-- 按场次取统计窗口内最新批次，按站点和时刻去重。 -->
+    <select id="statistics" resultType="map">
+        WITH ranked AS (
+            SELECT id,event_id,ROW_NUMBER() OVER(PARTITION BY event_id ORDER BY imported_at DESC,id DESC) rn
+            FROM import_batch WHERE imported_at BETWEEN #{start} AND #{end}
+        ), batches AS (
+            SELECT b.id,e.period_count,e.start_at,e.end_at,
+                   (SELECT COUNT(*) FROM station s WHERE s.basin_id=e.basin_id AND s.kind='RAIN') stations
+            FROM ranked b JOIN flood_event e ON e.id=b.event_id WHERE b.rn=1
+        ), observations AS (
+            SELECT o.* FROM batches b JOIN observation o ON o.batch_id=b.id
+            WHERE o.observed_at BETWEEN b.start_at AND b.end_at
+        ), arrivals AS (
+            SELECT COUNT(DISTINCT o.batch_id,o.observed_at,r.station_id) received
+            FROM observations o JOIN station_rain r ON r.obs_id=o.id WHERE r.rain_mm IS NOT NULL
+        ), coverage AS (
+            SELECT COUNT(DISTINCT batch_id,observed_at,IF(rain_mm IS NULL,NULL,1))
+                 + COUNT(DISTINCT batch_id,observed_at,IF(em_mm IS NULL,NULL,1))
+                 + COUNT(DISTINCT batch_id,observed_at,IF(observed_q IS NULL,NULL,1)) measured
+            FROM observations
+        ), expected_data AS (
+            SELECT COALESCE(SUM(period_count*stations),0) expected,
+                   COALESCE(SUM(period_count*(stations+3)),0) expectedFields FROM batches
+        ), tasks AS (
+            SELECT COUNT(*) started,COUNT(finished_at) finished,
+                   COUNT(IF(finished_at IS NOT NULL AND status!='FAILED',1,NULL)) successful,
+                   ROUND(AVG(TIMESTAMPDIFF(MICROSECOND,started_at,finished_at)/1000)) avgDurationMs
+            FROM forecast_task WHERE kind='BUSINESS' AND started_at BETWEEN #{start} AND #{end}
+        ), warnings AS (
+            SELECT COUNT(IF(severity='ALERT',1,NULL)) alertCount,
+                   COUNT(IF(severity='GUARANTEE',1,NULL)) guaranteeCount,COUNT(handled_at) handledCount
+            FROM warning WHERE created_at BETWEEN #{start} AND #{end}
+        ), samples AS (
+            SELECT ended_at,LEAD(ended_at,1,#{end}) OVER(ORDER BY ended_at,id) next_at,status
+            FROM job_run WHERE details->>'$.kind'='HEALTH' AND ended_at BETWEEN #{start} AND #{end}
+        ), uptime AS (
+            SELECT COALESCE(SUM(TIMESTAMPDIFF(SECOND,ended_at,next_at)),0) observedSeconds,
+                   COALESCE(SUM(IF(status='FAILED',TIMESTAMPDIFF(SECOND,ended_at,next_at),0)),0) downtimeSeconds
+            FROM samples
+        )
+        SELECT expected,received,received/NULLIF(expected,0) arrivalRate,expectedFields,
+               GREATEST(0,expectedFields-received-measured) missingFields,
+               GREATEST(0,expectedFields-received-measured)/NULLIF(expectedFields,0) missingRate,
+               (SELECT COUNT(*) FROM quality_issue WHERE found_at BETWEEN #{start} AND #{end}) issueCount,
+               tasks.*,successful/NULLIF(finished,0) successRate,warnings.*,
+               (SELECT COUNT(*) FROM job_run WHERE status='FAILED' AND ended_at BETWEEN #{start} AND #{end}) failedRuns,
+               uptime.*,1-downtimeSeconds/NULLIF(observedSeconds,0) availability
+        FROM expected_data CROSS JOIN arrivals CROSS JOIN coverage CROSS JOIN tasks CROSS JOIN warnings CROSS JOIN uptime
+    </select>
+</mapper>

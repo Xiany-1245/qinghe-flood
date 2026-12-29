@@ -52,10 +52,10 @@ public interface ForecastMapper {
     List<Long> corrections(String batchId);
 
     @Insert("""
-            INSERT INTO forecast_task(request_key,batch_id,scheme_id,source_id,kind,status,forecast_at,created_at)
-            VALUES(#{key},#{r.batchId},#{r.schemeId},#{r.sourceId},'BUSINESS','QUEUED',#{r.forecastAt},NOW(3))
+            INSERT INTO forecast_task(request_key,batch_id,scheme_id,source_id,run_id,kind,status,forecast_at,created_at)
+            VALUES(#{key},#{r.batchId},#{r.schemeId},#{r.sourceId},#{runId},'BUSINESS','QUEUED',#{r.forecastAt},NOW(3))
             """)
-    void create(String key, ForecastRequest r);
+    void create(String key, ForecastRequest r, Long runId);
 
     @Insert("""
             INSERT INTO forecast_snapshot(task_id,model_input,evaluation,provenance,frozen_at)

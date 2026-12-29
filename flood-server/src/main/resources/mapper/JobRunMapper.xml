@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.qinghe.server.mapper.JobRunMapper">
+    <sql id="summary">
+        SELECT r.id, r.job_id, r.status, r.planned_at, r.started_at, r.ended_at,
+               TIMESTAMPDIFF(MICROSECOND,r.started_at,r.ended_at) DIV 1000 elapsed_ms,
+               t.id task_id, r.details->>'$.error' error_message
+        FROM job_run r LEFT JOIN forecast_task t ON t.run_id=r.id
+    </sql>
+
+    <sql id="filter">
+        <where>
+            <if test="q.jobId != null">AND r.job_id=#{q.jobId}</if>
+            <if test="q.from != null">AND r.planned_at &gt;= #{q.from}</if>
+            <if test="q.to != null">AND r.planned_at &lt;= #{q.to}</if>
+        </where>
+    </sql>
+
+    <select id="detail" resultType="com.qinghe.pojo.vo.JobRunVO">
+        <include refid="summary"/> WHERE r.id=#{id}
+    </select>
+
+    <select id="list" resultType="com.qinghe.pojo.vo.JobRunVO">
+        <include refid="summary"/>
+        <include refid="filter"/>
+        ORDER BY r.planned_at DESC, r.id DESC LIMIT #{q.size} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="int">
+        SELECT COUNT(*) FROM job_run r <include refid="filter"/>
+    </select>
+</mapper>

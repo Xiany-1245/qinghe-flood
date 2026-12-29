@@ -66,6 +66,22 @@ public class BatchQualityService {
             return saved.result();
         }
 
+        Map<String, String> before = new LinkedHashMap<>();
+        var summary = recheck(batchId, request, before);
+        var receipt = new Receipt(key, request, before, summary);
+        quality.audit(actor, batchId, action, request == null ? null : request.reason(),
+                json.writeValueAsString(receipt));
+        return summary;
+    }
+
+    // 巡检沿用人工复检规则，只对新出现的问题发送消息。
+    public BatchVO inspect(long batchId) throws JsonProcessingException {
+        quality.lockBatch(batchId);
+        return recheck(batchId, null, new HashMap<>());
+    }
+
+    private BatchVO recheck(long batchId, CorrectionDTO request, Map<String, String> before)
+            throws JsonProcessingException {
         BatchVO batch = query.detail(batchId);
         if ("REJECTED".equals(batch.status())) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "拒收批次须修复文件后重新导入");
@@ -77,7 +93,7 @@ public class BatchQualityService {
         // 保留原始异常值供复检使用，面雨量自动补算时还要保留上次计算值。
         Map<Integer, String> derivedRain = restoreIssues(batch, stations, data);
         List<CorrectionDTO.Change> changes = request == null ? List.of() : request.changes();
-        Map<String, String> before = new LinkedHashMap<>();
+
         for (var change : changes) {
             apply(change, data, columns, before);
             if (change.field() == CorrectionDTO.Field.P && derivedRain.containsKey(change.lineNo())) {
@@ -98,11 +114,7 @@ public class BatchQualityService {
         }
         syncIssues(batchId, result.issues());
         quality.finish(batchId, result.status());
-        var summary = query.detail(batchId);
-        var receipt = new Receipt(key, request, before, summary);
-        quality.audit(actor, batchId, action, request == null ? null : request.reason(),
-                json.writeValueAsString(receipt));
-        return summary;
+        return query.detail(batchId);
     }
 
     private Map<Integer, Map<String, String>> currentRows(BatchVO batch, Map<Long, String> columns) {

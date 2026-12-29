@@ -44,6 +44,12 @@ public class MessageService {
     }
 
     @Transactional
+    public void remind(long runId, long taskId) {
+        send("REMINDER:" + runId + ":" + taskId, "REMINDER", "待审核预报提醒",
+                "预报任务 " + taskId + " 仍在等待审核。", "taskId", taskId, "LEADER");
+    }
+
+    @Transactional
     public void quality(long issueId, long batchId, String field) {
         send("QUALITY:" + issueId, "QUALITY", "观测数据异常",
                 "批次 " + batchId + " 的 " + field + " 存在异常，请复核。", "batchId", batchId,
