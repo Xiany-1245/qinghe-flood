@@ -9,12 +9,12 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 
-final class ModelValidator {
+public final class ModelValidator {
 
     private ModelValidator() {
     }
 
-    static void simulation(List<Observation> rows, InitialState state, ModelParams params, BasinInfo basin) {
+    public static void simulation(List<Observation> rows, InitialState state, ModelParams params, BasinInfo basin) {
         if (rows == null || rows.isEmpty()) {
             throw new IllegalArgumentException("没有观测记录");
         }

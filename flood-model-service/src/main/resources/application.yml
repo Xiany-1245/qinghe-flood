@@ -4,3 +4,19 @@ server:
 spring:
   application:
     name: flood-model-service
+  config:
+    import: "optional:file:${user.home}/.qinghe/model.properties"
+  jackson:
+    default-property-inclusion: non_null
+    deserialization:
+      fail-on-unknown-properties: true
+      adjust-dates-to-context-time-zone: false
+      accept-float-as-int: false
+    mapper:
+      allow-coercion-of-scalars: false
+  task:
+    execution:
+      pool:
+        core-size: 2
+        max-size: 2
+        queue-capacity: 32
