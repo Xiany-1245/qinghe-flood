@@ -1,16 +1,43 @@
+import { computed, watch } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
-import { DataLine, Pouring, Tickets } from '@element-plus/icons-vue'
+import { DataLine, Pouring, Tickets, Monitor, Document } from '@element-plus/icons-vue'
+import { user, restoreUser } from '../api'
 
-export const pages = [
-  { path: '/', name: '洪水预报', icon: DataLine, component: () => import('../views/ForecastView.vue') },
-  { path: '/rainfall', name: '站点雨情', icon: Pouring, component: () => import('../views/RainfallView.vue') },
-  { path: '/records', name: '时段明细', icon: Tickets, component: () => import('../views/RecordsView.vue') },
+export const roles = { FORECASTER: '预报员', LEADER: '值班长', ADMIN: '管理员' }
+const forecast = { roles: ['FORECASTER', 'LEADER'], sample: true }
+const pages = [
+  { path: '/', name: '洪水预报', icon: DataLine, meta: forecast, component: () => import('../views/ForecastView.vue') },
+  { path: '/rainfall', name: '站点雨情', icon: Pouring, meta: forecast, component: () => import('../views/RainfallView.vue') },
+  { path: '/records', name: '时段明细', icon: Tickets, meta: forecast, component: () => import('../views/RecordsView.vue') },
+  { path: '/monitor', name: '系统监控', icon: Monitor, meta: { roles: ['ADMIN'] }, component: () => import('../views/MonitorView.vue') },
+  { path: '/audits', name: '操作记录', icon: Document, meta: { roles: ['LEADER', 'ADMIN'] }, component: () => import('../views/AuditView.vue') },
 ]
+
+// 菜单、登录落点和路由守卫共用同一份权限表。
+export const menu = computed(() => pages.filter(page => page.meta.roles.includes(user.value?.role)))
 
 const router = createRouter({
   history: createWebHistory(),
-  routes: [...pages, { path: '/:pathMatch(.*)*', redirect: '/' }],
+  routes: [
+    { path: '/login', name: '登录', component: () => import('../views/LoginView.vue') },
+    ...pages,
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
   scrollBehavior: () => ({ top: 0 }),
+})
+
+const sessionReady = restoreUser()
+router.beforeEach(async to => {
+  await sessionReady
+  if (!user.value) {
+    if (to.path !== '/login') return { path: '/login', query: { redirect: to.path } }
+    return
+  }
+  if (!to.meta.roles?.includes(user.value.role)) return menu.value[0].path
+})
+
+watch(user, account => {
+  if (!account) router.replace('/login')
 })
 
 router.afterEach(to => {

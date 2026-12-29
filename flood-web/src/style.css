@@ -30,8 +30,10 @@ nav .router-link-active { font-weight: 600; }
 nav .router-link-active:after { content: ""; position: absolute; bottom: 0; inset-inline: 0; height: 3px; background: var(--blue); border-radius: 4px 4px 0 0; }
 .tools { color: #536681; gap: 19px; }
 .tools button { gap: 7px; min-height: 34px; }
-.tools button:last-child { position: relative; padding-left: 19px; }
-.tools button:last-child:before { content: ""; position: absolute; left: 0; width: 1px; height: 17px; background: var(--stroke); }
+.tools .account { position: relative; padding-left: 19px; }
+.tools .account:before { content: ""; position: absolute; left: 0; width: 1px; height: 17px; background: var(--stroke); }
+.service { overflow-wrap: anywhere; }
+.signout { gap: 7px; }
 .service p { margin-block: 9px; color: var(--muted); font-size: 13px; }
 
 .hero {
@@ -123,8 +125,12 @@ tbody tr:hover { background: #eff6ff; }
   .deviation { width: 18%; }
   th,td { padding-inline: 12px; }
 }
+@media(max-width:1200px) {
+  .tools span, .tools button .el-icon:not(:first-child) { display: none; }
+  nav { gap: 12px; }
+}
 @media(max-width:930px) {
-  .tools span, .tools button:first-child .el-icon:last-child, nav .el-icon { display: none; }
+  nav .el-icon { display: none; }
   .brand { font-size: 17px; }
   .mini { display: none; }
   .hero-body { padding-block: 30px 62px; }
@@ -138,8 +144,8 @@ tbody tr:hover { background: #eff6ff; }
   .brand { font-size: 16px; height: 55px; gap: 6px; }
   .brand img { width: 32px; height: 32px; }
   .tools { gap: 12px; }
-  .tools button:last-child { padding-left: 12px; }
-  nav { order: 3; width: 100%; height: 41px; justify-content: space-around; }
+  .tools .account { padding-left: 12px; }
+  nav { gap: 0; order: 3; width: 100%; height: 41px; justify-content: space-around; }
   nav a { font-size: 14px; padding-bottom: 5px; }
   nav .el-icon { display: inline-flex; font-size: 16px !important; }
   .hero-body { padding-block: 22px 45px; position: relative; }
@@ -186,7 +192,11 @@ tbody tr:hover { background: #eff6ff; }
   .flow td small { position: absolute; bottom: 6px; right: 10px; font-size: 10px; }
   .pagination { padding: 12px; flex-wrap: wrap-reverse; justify-content: center; gap: 8px; font-size: 12px; }
 }
+@media(max-width: 480px) {
+  nav:has(a:nth-child(4)) .el-icon { display: none; }
+}
 @media(max-width:370px) {
+  .tools button[title="切换全屏"] { display: none; }
   .meta { font-size: 11px; }
   .filters { flex-wrap: wrap; }
   .brand { font-size: 15px; }
