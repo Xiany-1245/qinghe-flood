@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue'
+import MessageBell from './components/MessageBell.vue'
 import { ElIcon, ElPopover } from 'element-plus'
 import { FullScreen, Calendar, Download, Clock, Connection, ArrowDown, UserFilled, SwitchButton } from '@element-plus/icons-vue'
 import { menu, roles } from './router'
@@ -30,11 +31,12 @@ function fullscreen() {
           青河流域洪水预报系统
         </RouterLink>
         <nav aria-label="主导航">
-          <RouterLink v-for="page in menu" :key="page.path" :to="page.path">
+          <RouterLink v-for="page in menu.filter(p => p.path !== '/messages')" :key="page.path" :to="page.path">
             <ElIcon :size="18"><component :is="page.icon" /></ElIcon>{{ page.name }}
           </RouterLink>
         </nav>
         <div class="tools">
+          <MessageBell />
           <ElPopover trigger="click" placement="bottom-end" :width="224" @show="checkHealth">
             <template #reference>
               <button title="检查服务连接" aria-label="检查服务连接">
