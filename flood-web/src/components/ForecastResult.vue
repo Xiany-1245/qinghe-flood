@@ -9,7 +9,7 @@ import ChartPanel from './ChartPanel.vue'
 import FlowTable from './FlowTable.vue'
 import MetricStrip from './MetricStrip.vue'
 
-const { task, warning } = defineProps({ task: Object, warning: Number })
+const { task, warning, historical } = defineProps({ task: Object, warning: Number, historical: Boolean })
 const range = ref('全场')
 const page = ref(1)
 const downloadError = ref('')
@@ -64,7 +64,7 @@ const option = computed(() => ({
       } },
       markLine: {
         silent: true, symbol: 'none', lineStyle: { type: [6, 5], color: '#e8993c' },
-        label: { position: 'insideEndBottom', formatter: '当前警戒流量 ' + warning, color: '#bc6d1d', distance: 8 },
+        label: { position: 'insideEndBottom', formatter: (historical ? '签发时警戒流量 ' : '当前警戒流量 ') + warning, color: '#bc6d1d', distance: 8 },
         data: warning ? [{ yAxis: warning }] : [],
       },
       markPoint: {

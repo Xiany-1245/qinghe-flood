@@ -96,7 +96,7 @@ async function confirmReview() {
           </template>
         </template>
         <template v-else-if="task.status === 'ISSUED'">
-          <b>产品编号 {{ task.productNo }}</b>
+          <RouterLink :to="{ path: '/products', query: { no: task.productNo } }">查看产品 {{ task.productNo }}</RouterLink>
           <span v-if="product">{{ product.signerName }} · {{ dateTime(product.signedAt) }} 签发</span>
         </template>
       </div>
@@ -148,7 +148,7 @@ async function confirmReview() {
 .rejected i { background: #ffeded; }
 .reject { border: 1px solid #efbabb; padding: 8px 18px; border-radius: 8px; }
 .reject:hover { background: #fff4f4; }
-.actions b { color: var(--ink); }
+.review .actions a { font-weight: 600; }
 dialog { width: min(440px, 94vw); border: 0; border-radius: 16px; padding: 26px; color: inherit; }
 dialog::backdrop { background: #10254366; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 18px; padding: 16px; background: #f4f7fc; border-radius: 9px; margin: 18px 0; }
