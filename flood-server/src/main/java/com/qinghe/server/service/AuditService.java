@@ -50,6 +50,10 @@ public class AuditService {
             case "BATCH_CHECK" -> Map.of("after", data.at("/result/status").asText());
             case "BATCH_CORRECT" -> Map.of("fields", corrections(data, stations),
                     "after", data.at("/result/status").asText());
+            case "JOB_CREATE", "JOB_UPDATE" -> {
+                var job = json.readTree(data.get("resultJson").asText());
+                yield Map.of("after", job.path("enabled").asBoolean() ? "ENABLED" : "DISABLED");
+            }
             case "SCHEME_TRANSITION" -> {
                 item.setAction("SCHEME_" + json.readTree(data.get("requestJson").asText()).path("action").asText());
                 yield Map.of("after", json.readTree(data.get("resultJson").asText()).path("status").asText());
