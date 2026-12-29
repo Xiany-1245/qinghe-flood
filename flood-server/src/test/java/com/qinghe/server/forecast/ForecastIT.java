@@ -133,12 +133,44 @@ class ForecastIT {
         assertEquals(40, product.path("points").size());
         assertEquals(product.path("productNo").asText(), mapper.detail(id).getProductNo());
         assertEquals(product, review(id, "issue", auth, "issue-1", null, 201));
+        checkProduct(product, auth);
         assertEquals(receipt, review(id, "submit", token, "submit-1", null, 200));
         review(id, "issue", auth, "issue-2", null, 409);
         review(id, "reject", auth, "late", "已签发", 409);
         assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM product WHERE task_id=?", Integer.class, id));
         assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM inbox WHERE user_id=? AND event_key=?",
                 Integer.class, users.find("forecaster").userId(), "ISSUED:" + id));
+    }
+
+    // 用同一份签发结果核对历史查询和起报快照。
+    private void checkProduct(JsonNode product, String leader) throws Exception {
+        String number = product.get("productNo").asText();
+        String path = "/api/v1/products/" + number;
+        long id = product.get("taskId").asLong();
+        String eventId = String.valueOf(mapper.detail(id).getEventId());
+        String signedAt = product.get("signedAt").asText();
+
+        mvc.perform(get("/api/v1/products").header("Authorization", token)
+                        .param("eventId", eventId).param("from", signedAt).param("to", signedAt).param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].productNo").value(number))
+                .andExpect(jsonPath("$.items[0].status").value("ISSUED"));
+        mvc.perform(get("/api/v1/products").header("Authorization", token)
+                        .param("from", "2026-01-02T00:00:00+08:00").param("to", "2026-01-01T00:00:00+08:00"))
+                .andExpect(status().isBadRequest());
+
+        var response = mvc.perform(get(path).header("Authorization", leader))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertEquals(product, json.readTree(response.getContentAsByteArray()));
+        mvc.perform(get(path + "/trace").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.batch.batchId").value(batch))
+                .andExpect(jsonPath("$.scheme.schemeId").value(scheme))
+                .andExpect(jsonPath("$.modelInput.observations.length()").value(40))
+                .andExpect(jsonPath("$.event.initialState.WU").isNumber())
+                .andExpect(jsonPath("$.metrics.dc").isNumber())
+                .andExpect(jsonPath("$.revisions").isEmpty());
+        mvc.perform(get(path + "-missing").header("Authorization", token)).andExpect(status().isNotFound());
+        mvc.perform(get(path + "/trace").header("Authorization", "Bearer " + jwt.generate(users.find("admin"))))
+                .andExpect(status().isForbidden());
     }
 
     @Test
