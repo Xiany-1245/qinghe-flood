@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.qinghe.server.mapper.AuditMapper">
+    <!-- 导入记录按批次编号查询，预报操作统一显示为 FORECAST。 -->
+    <sql id="entries">
+        WITH entries AS (
+            SELECT a.id, a.actor_id, a.task_id, a.action_code, a.reason, a.occurred_at, a.detail,
+                   CASE a.object_type WHEN 'FORECAST_TASK' THEN 'FORECAST'
+                        WHEN 'IMPORT_REQUEST' THEN 'IMPORT_BATCH' ELSE a.object_type END object_type,
+                   CASE WHEN a.object_type='IMPORT_REQUEST' THEN (a.detail->>'$.batch.batchId') COLLATE utf8mb4_0900_ai_ci
+                        ELSE a.object_key END object_key
+            FROM audit_log a
+            <where>
+                <if test="q.taskId != null">AND a.task_id = #{q.taskId}</if>
+                <if test="q.actorId != null">AND a.actor_id = #{q.actorId}</if>
+                <if test="q.from != null">AND a.occurred_at &gt;= #{q.from}</if>
+                <if test="q.to != null">AND a.occurred_at &lt;= #{q.to}</if>
+            </where>
+        )
+    </sql>
+
+    <sql id="filter">
+        <if test="q.eventId != null">
+            LEFT JOIN forecast_task t ON t.id = e.task_id
+            JOIN import_batch b ON b.id = CASE WHEN e.object_type='IMPORT_BATCH'
+                THEN CAST(e.object_key AS UNSIGNED) ELSE t.batch_id END
+        </if>
+        <where>
+            <if test="q.eventId != null">AND b.event_id = #{q.eventId}</if>
+            <if test="q.objectType != null">AND e.object_type = #{q.objectType}</if>
+            <if test="q.objectKey != null">AND e.object_key = #{q.objectKey}</if>
+        </where>
+    </sql>
+
+    <select id="list" resultType="com.qinghe.pojo.vo.AuditEntry">
+        <include refid="entries"/>
+        SELECT e.id audit_id, e.actor_id, COALESCE(p.content->>'$.signerName',u.display_name,'系统') actor_name,
+               e.task_id, e.object_type, e.object_key, e.action_code AS action,
+               e.reason, e.occurred_at, e.detail raw_detail
+        FROM entries e
+        LEFT JOIN sys_user u ON u.id = e.actor_id
+        LEFT JOIN product p ON p.task_id = e.task_id AND e.action_code='FORECAST_ISSUE'
+        <include refid="filter"/>
+        ORDER BY e.occurred_at DESC, e.id DESC
+        LIMIT #{q.size} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="int">
+        <include refid="entries"/>
+        SELECT COUNT(*) FROM entries e
+        <include refid="filter"/>
+    </select>
+</mapper>
