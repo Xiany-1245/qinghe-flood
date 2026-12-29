@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.qinghe.server.mapper.ForecastMapper">
+    <sql id="summary">
+        t.id task_id, t.kind, t.status, t.batch_id, t.scheme_id, b.event_id, t.source_id, t.run_id,
+        t.created_at, t.forecast_at, t.finished_at, t.peak_q, t.peak_at, p.product_no,
+        IF(t.peak_q IS NULL, NULL, COALESCE(w.severity, 'NORMAL')) severity
+    </sql>
+
+    <sql id="tasks">
+        FROM forecast_task t JOIN import_batch b ON b.id = t.batch_id
+    </sql>
+
+    <sql id="outputs">
+        LEFT JOIN warning w ON w.task_id = t.id
+        LEFT JOIN product p ON p.task_id = t.id
+    </sql>
+
+    <sql id="filters">
+        <where>
+            <if test="q.eventId != null">AND b.event_id = #{q.eventId}</if>
+            <if test="q.schemeId != null">AND t.scheme_id = #{q.schemeId}</if>
+            <if test="q.sourceId != null">AND t.source_id = #{q.sourceId}</if>
+            <if test="q.status != null">AND t.status = #{q.status}</if>
+            <if test="q.kind != null">AND t.kind = #{q.kind}</if>
+            <if test="q.from != null">AND t.created_at &gt;= #{q.from}</if>
+            <if test="q.to != null">AND t.created_at &lt;= #{q.to}</if>
+        </where>
+    </sql>
+
+    <select id="list" resultType="com.qinghe.pojo.vo.ForecastDetail">
+        SELECT <include refid="summary"/>
+        <include refid="tasks"/>
+        <include refid="outputs"/>
+        <include refid="filters"/>
+        ORDER BY t.created_at DESC, t.id DESC
+        LIMIT #{q.size} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="int">
+        SELECT COUNT(*) <include refid="tasks"/>
+        <include refid="filters"/>
+    </select>
+
+    <select id="detail" resultType="com.qinghe.pojo.vo.ForecastDetail">
+        SELECT <include refid="summary"/>, t.metrics, s.provenance->'$.qualityNotes' quality_notes,
+               a.detail failure
+        <include refid="tasks"/>
+        <include refid="outputs"/>
+        JOIN forecast_snapshot s ON s.task_id = t.id
+        LEFT JOIN audit_log a ON a.task_id = t.id AND a.action_code = 'FORECAST_FAILED'
+        WHERE t.id = #{id}
+    </select>
+</mapper>

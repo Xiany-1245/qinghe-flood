@@ -1,6 +1,8 @@
 package com.qinghe.server.controller;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.qinghe.pojo.dto.ForecastQuery;
+import com.qinghe.pojo.vo.PageResult;
 import com.qinghe.pojo.dto.ForecastRequest;
 import com.qinghe.pojo.vo.ForecastDetail;
 import com.qinghe.pojo.vo.UserVO;
@@ -34,6 +36,12 @@ public class ForecastController {
                     "message", "当前批次未通过起报检查", "batchId", request.batchId(), "traceId", UUID.randomUUID()));
         }
         return ResponseEntity.accepted().location(URI.create("/api/v1/forecasts/" + receipt.taskId())).body(receipt);
+    }
+
+    @GetMapping
+    @RequireRole({"FORECASTER", "LEADER"})
+    public PageResult<ForecastDetail> list(@Valid @ModelAttribute ForecastQuery query) {
+        return service.list(query);
     }
 
     @GetMapping("/{taskId}")

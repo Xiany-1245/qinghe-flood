@@ -1,5 +1,6 @@
 package com.qinghe.server.mapper;
 
+import com.qinghe.pojo.dto.ForecastQuery;
 import com.qinghe.pojo.dto.ForecastRequest;
 import com.qinghe.pojo.vo.ForecastDetail;
 import com.qinghe.pojo.vo.ForecastDetail.Point;
@@ -112,17 +113,8 @@ public interface ForecastMapper {
             """)
     void notifyUsers(long id, String type, String role, String title, String body);
 
-    @Select("""
-            SELECT t.id task_id,t.kind,t.status,t.batch_id,t.scheme_id,b.event_id,t.source_id,t.run_id,
-                   t.created_at,t.forecast_at,t.finished_at,t.peak_q,t.peak_at,t.metrics,
-                   IF(t.peak_q IS NULL,NULL,COALESCE(w.severity,'NORMAL')) severity,
-                   s.provenance->'$.qualityNotes' quality_notes,a.detail failure
-            FROM forecast_task t JOIN import_batch b ON b.id=t.batch_id
-            JOIN forecast_snapshot s ON s.task_id=t.id
-            LEFT JOIN warning w ON w.task_id=t.id
-            LEFT JOIN audit_log a ON a.task_id=t.id AND a.action_code='FORECAST_FAILED'
-            WHERE t.id=#{id}
-            """)
+    List<ForecastDetail> list(@Param("q") ForecastQuery query, @Param("offset") long offset);
+    int count(@Param("q") ForecastQuery query);
     ForecastDetail detail(long id);
 
     @Select("SELECT point_at,simulated_q,reference_q FROM forecast_point WHERE task_id=#{id} ORDER BY point_at")

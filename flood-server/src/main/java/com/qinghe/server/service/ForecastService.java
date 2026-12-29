@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.qinghe.pojo.dto.ForecastQuery;
+import com.qinghe.pojo.vo.PageResult;
 import com.qinghe.pojo.dto.ForecastRequest;
 import com.qinghe.pojo.dto.SimulationRequest;
 import com.qinghe.pojo.vo.ForecastDetail;
@@ -91,6 +93,13 @@ public class ForecastService {
                 json.writeValueAsString(provenance));
         forecasts.audit(id, actor, "FORECAST_CREATE", request.changeReason(), body);
         return new Receipt(id, "BUSINESS", "QUEUED");
+    }
+
+    // 按创建时间分页查询任务摘要。
+    public PageResult<ForecastDetail> list(ForecastQuery query) {
+        long offset = (long) (query.getPage() - 1) * query.getSize();
+        return new PageResult<>(forecasts.list(query, offset), query.getPage(), query.getSize(),
+                forecasts.count(query));
     }
 
     public ForecastDetail detail(long id) {
