@@ -1,5 +1,6 @@
 package com.qinghe.server.forecast;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qinghe.server.mapper.ForecastMapper;
 import com.qinghe.server.mapper.UserMapper;
@@ -101,5 +102,68 @@ class ForecastIT {
         assertEquals(3, db.queryForObject("SELECT COUNT(*) FROM audit_log WHERE task_id=? AND action_code='MODEL_ATTEMPT'",
                 Integer.class, id));
         assertTrue(db.queryForObject("SELECT COUNT(*) FROM inbox WHERE event_key=?", Integer.class, "FAILED:" + id) >= 2);
+    }
+
+    private JsonNode review(long id, String action, String auth, String key, String reason, int expected)
+            throws Exception {
+        var request = post("/api/v1/forecasts/{id}/{action}", id, action)
+                .header("Authorization", auth).header("Idempotency-Key", key);
+        if (reason != null) {
+            request.contentType("application/json").content(json.writeValueAsBytes(Map.of("reason", reason)));
+        }
+        var response = mvc.perform(request).andExpect(status().is(expected)).andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray());
+    }
+
+    @Test
+    void issueOnce() throws Exception {
+        long id = submit(UUID.randomUUID().toString(), "2023-08-27T00:00:00+08:00", 202);
+        worker.run(id);
+        var leader = users.find("leader");
+        String auth = "Bearer " + jwt.generate(leader);
+        review(id, "issue", auth, "early", null, 409);
+        var receipt = review(id, "submit", token, "submit-1", null, 200);
+        assertEquals("REVIEW", receipt.path("status").asText());
+        review(id, "issue", token, "forbidden", null, 403);
+        review(id, "issue", "Bearer " + jwt.generate(users.find("admin")), "admin", null, 403);
+
+        var product = review(id, "issue", auth, "issue-1", null, 201);
+        assertEquals(leader.displayName(), product.path("signerName").asText());
+        assertEquals("event4", product.path("eventCode").asText());
+        assertEquals(40, product.path("points").size());
+        assertEquals(product.path("productNo").asText(), mapper.detail(id).getProductNo());
+        assertEquals(product, review(id, "issue", auth, "issue-1", null, 201));
+        assertEquals(receipt, review(id, "submit", token, "submit-1", null, 200));
+        review(id, "issue", auth, "issue-2", null, 409);
+        review(id, "reject", auth, "late", "已签发", 409);
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM product WHERE task_id=?", Integer.class, id));
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM inbox WHERE user_id=? AND event_key=?",
+                Integer.class, users.find("forecaster").userId(), "ISSUED:" + id));
+    }
+
+    @Test
+    void rejectAndRestart() throws Exception {
+        String date = "2023-08-27T00:00:00+08:00";
+        long id = submit(UUID.randomUUID().toString(), date, 202);
+        worker.run(id);
+        String auth = "Bearer " + jwt.generate(users.find("leader"));
+        review(id, "submit", token, "submit-2", null, 200);
+        review(id, "reject", auth, "reject-1", "  ", 400);
+        review(id, "reject", auth, "reject-1", "核对雨量", 200);
+        review(id, "reject", auth, "reject-1", "不同原因", 409);
+        review(id, "submit", token, "submit-3", null, 409);
+        review(id, "issue", auth, "after-reject", null, 409);
+
+        var body = Map.of("batchId", batch, "schemeId", scheme, "forecastAt", date,
+                "sourceId", id, "changeReason", "已复核雨量");
+        var response = mvc.perform(post("/api/v1/forecasts").header("Authorization", token)
+                        .header("Idempotency-Key", UUID.randomUUID()).contentType("application/json")
+                        .content(json.writeValueAsBytes(body)))
+                .andExpect(status().isAccepted()).andReturn().getResponse();
+        long next = json.readTree(response.getContentAsByteArray()).get("taskId").asLong();
+        assertNotEquals(id, next);
+        assertEquals(id, mapper.detail(next).getSourceId());
+        assertEquals("REJECTED", mapper.detail(id).getStatus());
+        assertEquals("核对雨量", mapper.detail(id).getRejectionReason());
     }
 }

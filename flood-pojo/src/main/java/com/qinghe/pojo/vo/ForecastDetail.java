@@ -24,6 +24,7 @@ public class ForecastDetail {
     private OffsetDateTime peakAt;
     private String severity;
     private String productNo;
+    private String rejectionReason;
     @JsonRawValue private String qualityNotes;
     @JsonRawValue private String metrics;
     @JsonRawValue private String failure;

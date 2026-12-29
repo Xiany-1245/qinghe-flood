@@ -115,6 +115,7 @@ public interface ForecastMapper {
 
     List<ForecastDetail> list(@Param("q") ForecastQuery query, @Param("offset") long offset);
     int count(@Param("q") ForecastQuery query);
+    ForecastDetail taskSummary(long id);
     ForecastDetail detail(long id);
 
     @Select("SELECT point_at,simulated_q,reference_q FROM forecast_point WHERE task_id=#{id} ORDER BY point_at")

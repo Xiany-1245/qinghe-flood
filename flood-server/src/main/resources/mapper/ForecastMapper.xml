@@ -42,13 +42,21 @@
         <include refid="filters"/>
     </select>
 
+    <select id="taskSummary" resultType="com.qinghe.pojo.vo.ForecastDetail">
+        SELECT <include refid="summary"/>
+        <include refid="tasks"/>
+        <include refid="outputs"/>
+        WHERE t.id = #{id}
+    </select>
+
     <select id="detail" resultType="com.qinghe.pojo.vo.ForecastDetail">
         SELECT <include refid="summary"/>, t.metrics, s.provenance->'$.qualityNotes' quality_notes,
-               a.detail failure
+               a.detail failure, r.reason rejection_reason
         <include refid="tasks"/>
         <include refid="outputs"/>
         JOIN forecast_snapshot s ON s.task_id = t.id
         LEFT JOIN audit_log a ON a.task_id = t.id AND a.action_code = 'FORECAST_FAILED'
+        LEFT JOIN audit_log r ON r.task_id = t.id AND r.action_code = 'FORECAST_REJECT'
         WHERE t.id = #{id}
     </select>
 </mapper>
