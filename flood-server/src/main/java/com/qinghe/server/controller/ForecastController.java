@@ -12,9 +12,13 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
+import com.qinghe.server.exception.ApiError;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.Map;
 import java.util.UUID;
@@ -48,5 +52,17 @@ public class ForecastController {
     @RequireRole({"FORECASTER", "LEADER"})
     public ForecastDetail detail(@PathVariable @Positive long taskId) {
         return service.detail(taskId);
+    }
+
+    @GetMapping("/{taskId}/errors.csv")
+    @RequireRole("FORECASTER")
+    public ResponseEntity<?> exportErrors(@PathVariable @Positive long taskId) throws IOException {
+        var task = service.detail(taskId);
+        if (task.getPoints() == null || task.getPoints().isEmpty()) {
+            return ResponseEntity.status(409).body(ApiError.of("CONFLICT", "当前任务暂无可导出的计算结果"));
+        }
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=errors-" + taskId + ".csv")
+                .body(service.exportErrors(task));
     }
 }

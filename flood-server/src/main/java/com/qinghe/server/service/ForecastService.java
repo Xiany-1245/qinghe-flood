@@ -13,11 +13,17 @@ import com.qinghe.pojo.vo.ForecastDetail.Receipt;
 import com.qinghe.server.mapper.*;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVPrinter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import static org.springframework.http.HttpStatus.*;
@@ -111,5 +117,24 @@ public class ForecastService {
             task.setPoints(forecasts.points(id));
         }
         return task;
+    }
+
+    // 导出逐时段流量误差和起报时保存的全场指标。
+    public byte[] exportErrors(ForecastDetail task) throws IOException {
+        var metrics = json.readTree(task.getMetrics());
+        var output = new StringWriter();
+        try (var csv = new CSVPrinter(output, CSVFormat.DEFAULT)) {
+            csv.printRecord("time", "simulatedQ", "observedQ", "errorQ", "dc", "rmse",
+                    "peakErrorQ", "peakErrorHours", "unavailableReason");
+            for (var point : task.getPoints()) {
+                Double observed = point.observedQ();
+                Double error = observed == null ? null : point.simulatedQ() - observed;
+                csv.printRecord(point.time().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+                        point.simulatedQ(), observed, error, metrics.path("dc").asText(""),
+                        metrics.path("rmse").asText(""), metrics.path("peakErrorQ").asText(""),
+                        metrics.path("peakErrorHours").asText(""), metrics.path("unavailableReason").asText(""));
+            }
+        }
+        return output.toString().getBytes(StandardCharsets.UTF_8);
     }
 }

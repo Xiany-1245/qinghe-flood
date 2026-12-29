@@ -6,6 +6,8 @@ import com.qinghe.server.mapper.ForecastMapper;
 import com.qinghe.server.mapper.UserMapper;
 import com.qinghe.server.service.*;
 import com.qinghe.server.utils.JwtUtils;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,8 +19,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientException;
 
+import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -81,6 +85,15 @@ class ForecastIT {
         assertEquals("2023-08-30T00:00:00+08:00", detail.path("peakAt").asText());
         assertEquals(0.9984638170062344, detail.at("/metrics/dc").asDouble(), 1e-9);
         assertEquals(4.461570607106591, detail.at("/metrics/rmse").asDouble(), 1e-9);
+        var rows = exportErrors(id);
+        assertEquals(40, rows.size());
+        var first = rows.get(0);
+        assertEquals(date, first.get("time"));
+        assertEquals(Double.parseDouble(first.get("simulatedQ")) - Double.parseDouble(first.get("observedQ")),
+                Double.parseDouble(first.get("errorQ")), 1e-10);
+        assertEquals(0.9984638170062344, Double.parseDouble(first.get("dc")), 1e-9);
+        assertEquals(4.461570607106591, Double.parseDouble(first.get("rmse")), 1e-9);
+        assertTrue(first.get("unavailableReason").isEmpty());
         var baseline = Files.readAllLines(Path.of("../results/event4_validation.csv"));
         var points = detail.path("points");
         assertEquals(40, points.size());
@@ -262,5 +275,37 @@ class ForecastIT {
         assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM warning WHERE task_id=?", Integer.class, id));
         assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM inbox WHERE event_key IN (?,?)",
                 Integer.class, "WARNING:" + id, "FAILED:" + id));
+    }
+
+    private List<CSVRecord> exportErrors(long id) throws Exception {
+        var response = mvc.perform(get("/api/v1/forecasts/{id}/errors.csv", id).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("text/csv"))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=errors-" + id + ".csv"))
+                .andReturn().getResponse();
+        var format = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get();
+        try (var csv = format.parse(new StringReader(response.getContentAsString()))) {
+            return csv.getRecords();
+        }
+    }
+
+    @Test
+    void exportWithMissingObservation() throws Exception {
+        db.update("UPDATE observation SET observed_q=NULL WHERE batch_id=? ORDER BY line_no LIMIT 1", batch);
+        long id = submit(UUID.randomUUID().toString(), "2023-08-27T00:00:00+08:00", 202);
+        String path = "/api/v1/forecasts/" + id + "/errors.csv";
+        mvc.perform(get(path).header("Authorization", token)).andExpect(status().isConflict());
+        mvc.perform(get(path).header("Authorization", "Bearer " + jwt.generate(users.find("leader"))))
+                .andExpect(status().isForbidden());
+        worker.run(id);
+        var rows = exportErrors(id);
+        assertFalse(rows.get(0).get("simulatedQ").isEmpty());
+        assertTrue(rows.get(0).get("observedQ").isEmpty());
+        assertTrue(rows.get(0).get("errorQ").isEmpty());
+        assertFalse(rows.get(1).get("errorQ").isEmpty());
+        for (var row : rows) {
+            assertTrue(row.get("dc").isEmpty() && row.get("rmse").isEmpty());
+            assertTrue(row.get("peakErrorQ").isEmpty() && row.get("peakErrorHours").isEmpty());
+            assertFalse(row.get("unavailableReason").isEmpty());
+        }
     }
 }
