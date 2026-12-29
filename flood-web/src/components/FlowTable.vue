@@ -1,24 +1,24 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { points, peak } from '../data/sample'
 
 const props = defineProps({
   rows: { type: Array, required: true },
   page: { type: Number, default: 1 },
   size: { type: Number, default: 10 },
   sortable: Boolean,
+  peak: Object,
 })
 const emit = defineEmits(['sort'])
-const columns = [
+const columns = computed(() => [
   ['time', '观测时间', ''],
   ['rainfall', '面雨量', 'mm'],
   ['observed', '实测流量', 'm³/s'],
   ['simulated', '模拟流量', 'm³/s'],
   ['error', '流量误差', 'm³/s'],
-]
+].filter(([key]) => key !== 'rainfall' || props.rows[0]?.rainfall != null))
 const sortKey = ref('time')
 const ascending = ref(true)
-const maxError = Math.max(...points.map(p => Math.abs(p.error)))
+const maxError = computed(() => Math.max(...props.rows.map(p => Math.abs(p.error))) || 1)
 
 function sort(key) {
   ascending.value = sortKey.value === key ? !ascending.value : key === 'time'
@@ -30,6 +30,7 @@ const visible = computed(() => {
   const start = (props.page - 1) * props.size
   const key = sortKey.value
   const ordered = [...props.rows].sort((a, b) => {
+    if (a[key] == null || b[key] == null) return Number(a[key] == null) - Number(b[key] == null)
     const diff = key === 'time' ? a.time.localeCompare(b.time) : a[key] - b[key]
     return ascending.value ? diff : -diff
   })
@@ -55,13 +56,13 @@ const visible = computed(() => {
       <tbody>
         <tr v-for="p in visible" :key="p.time" :class="{ peak: p === peak }">
           <td>{{ p.time.slice(0, 10) }}<span class="hour">{{ p.time.slice(11) }}</span><small v-if="p === peak">洪峰</small></td>
-          <td>{{ p.rainfall.toFixed(1) }}</td>
-          <td>{{ p.observed.toFixed(2) }}</td>
+          <td v-if="p.rainfall != null">{{ p.rainfall.toFixed(1) }}</td>
+          <td>{{ p.observed?.toFixed(2) ?? '—' }}</td>
           <td class="sim">{{ p.simulated.toFixed(2) }}</td>
-          <td>{{ p.error > 0 ? '+' : '' }}{{ p.error.toFixed(2) }}</td>
+          <td>{{ p.error > 0 ? '+' : '' }}{{ p.error?.toFixed(2) ?? '—' }}</td>
           <td class="deviation">
             <div class="track" aria-hidden="true">
-              <i :class="{ over: p.error > 0 }" :style="{ width: Math.abs(p.error) / maxError * 50 + '%' }"></i>
+              <i v-if="p.error" :class="{ over: p.error > 0 }" :style="{ width: Math.abs(p.error) / maxError * 50 + '%' }"></i>
             </div>
           </td>
         </tr>

@@ -40,7 +40,7 @@ export async function restoreUser() {
   }
 }
 
-export async function request(path, { body, headers, ...options } = {}) {
+export async function request(path, { body, headers, download, ...options } = {}) {
   const token = path === '/auth/login' ? null : sessionStorage.getItem('accessToken')
   const multipart = body instanceof FormData
   const response = await fetch('/api/v1' + path, {
@@ -59,6 +59,7 @@ export async function request(path, { body, headers, ...options } = {}) {
     const error = await response.json().catch(() => ({}))
     throw Object.assign(new Error(error.message || '业务服务暂不可用'), { status: response.status, code: error.code, batchId: error.batchId })
   }
+  if (download) return response.blob()
   return response.status === 204 ? null : response.json()
 }
 

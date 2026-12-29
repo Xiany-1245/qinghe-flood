@@ -1,20 +1,25 @@
 <script setup>
-import { points, peak, totalRain, dc } from '../data/sample'
-
-// 概览中的小图与主图使用同一组观测时段。
-const observed = points.reduce((a, b) => a.observed >= b.observed ? a : b)
-const peakTime = point => '峰现 ' + point.time.slice(5)
+import { dateTime } from '../api/observations'
+const { points, task } = defineProps({ points: Array, task: Object })
+const metrics = task.metrics
+const observed = points.reduce((best, p) => p.observed != null && p.observed > (best?.observed ?? -1) ? p : best, null)
+const number = (value, digits = 2) => value?.toFixed(digits) ?? '—'
 const cards = [
-  { label: '模拟洪峰', value: peak.simulated.toFixed(2), unit: 'm³/s', note: peakTime(peak), key: 'simulated', color: '#2164eb' },
-  { label: '实测洪峰', value: observed.observed.toFixed(2), unit: 'm³/s', note: peakTime(observed), key: 'observed', color: '#0aab97' },
-  { label: '累计面雨量', value: totalRain.toFixed(1), unit: 'mm', note: '最大时段 ' + Math.max(...points.map(p => p.rainfall)) + ' mm', key: 'rainfall', color: '#378ee9' },
-  { label: '确定性系数 DC', value: dc.toFixed(4), note: '均方根误差 ' + Math.sqrt(points.reduce((sum, p) => sum + p.error ** 2, 0) / points.length).toFixed(2) + ' m³/s', key: 'dc', color: '#2164eb' },
+  { label: '模拟洪峰', value: number(task.peakQ), unit: 'm³/s', note: '峰现 ' + dateTime(task.peakAt).slice(5), key: 'simulated', color: '#2164eb' },
+  { label: '实测洪峰', value: number(observed?.observed), unit: 'm³/s', note: observed ? '峰现 ' + observed.time.slice(5) : '暂无实测值', key: 'observed', color: '#0aab97' },
+  { label: '洪峰误差', value: number(metrics.peakErrorQ), unit: 'm³/s', note: '峰现时间误差 ' + (metrics.peakErrorHours ?? '—') + ' h', key: 'error', color: '#d78a37' },
+  { label: '确定性系数 DC', value: number(metrics.dc, 4), note: '均方根误差 ' + number(metrics.rmse) + ' m³/s', key: 'dc', color: '#2164eb' },
 ]
+
+// 缺测时断开折线，流量和偏差分别按全场范围缩放。
 function line(key) {
-  return points.map((p, index) => (index ? 'L' : 'M') + (index * 2) + ' ' + (38 - p[key] / 12)).join(' ')
+  const max = Math.max(...points.map(p => Math.abs(p[key]))) || 1
+  return points.map((p, i) => {
+    if (p[key] == null) return ''
+    const y = key === 'error' ? 20 - 18 * p[key] / max : 38 - 36 * p[key] / max
+    return (points[i - 1]?.[key] == null ? 'M' : 'L') + i * 79 / (points.length - 1 || 1) + ' ' + y
+  }).join(' ')
 }
-const daily = Array.from({ length: 10 }, (_, i) =>
-  points.slice(i * 4, i * 4 + 4).reduce((sum, p) => sum + p.rainfall, 0))
 </script>
 
 <template>
@@ -23,22 +28,12 @@ const daily = Array.from({ length: 10 }, (_, i) =>
       <div class="label">{{ card.label }}</div>
       <div class="value">{{ card.value }} <span>{{ card.unit }}</span></div>
       <div class="note">{{ card.note }}</div>
-      <svg v-if="card.key === 'dc'" class="mini ring" viewBox="0 0 48 48" aria-hidden="true">
+      <svg v-if="card.key === 'dc' && metrics.dc != null" class="mini ring" viewBox="0 0 48 48" aria-hidden="true">
         <path d="M5 36a21 21 0 1 1 38 0" stroke="#e0edff" stroke-width="5" fill="none" />
-        <path d="M5 36a21 21 0 1 1 38 0" pathLength="100" :stroke-dasharray="dc * 100 + ' 100'" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round" />
-        <path d="M16 26l6 6 11-13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M5 36a21 21 0 1 1 38 0" pathLength="100" :stroke-dasharray="Math.max(0, metrics.dc) * 100 + ' 100'" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round" />
       </svg>
-      <svg v-else-if="card.key === 'rainfall'" class="mini" viewBox="0 0 80 40" aria-hidden="true">
-        <rect v-for="(amount, i) in daily" :key="i" :x="i * 8" :y="39 - Math.max(2, amount * .35)"
-              width="5" :height="Math.max(2, amount * .35)" rx="1.5" fill="currentColor" :opacity="amount ? 1 : .3" />
-      </svg>
-      <svg v-else class="mini" viewBox="0 0 80 40" aria-hidden="true">
-        <defs>
-          <linearGradient :id="card.key" x2="0" y2="1">
-            <stop stop-color="currentColor" stop-opacity=".34" /><stop offset="1" stop-color="currentColor" stop-opacity=".03" />
-          </linearGradient>
-        </defs>
-        <path :d="line(card.key) + 'V40 H0Z'" :fill="'url(#' + card.key + ')'" />
+      <svg v-else-if="card.key !== 'dc'" class="mini" viewBox="0 0 80 40" aria-hidden="true">
+        <path v-if="card.key === 'error'" d="M0 20H80" stroke="#e1e6ec" />
         <path :d="line(card.key)" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8" />
       </svg>
     </div>

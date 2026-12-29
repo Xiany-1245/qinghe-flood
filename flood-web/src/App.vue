@@ -64,25 +64,28 @@ function fullscreen() {
         </div>
       </div>
     </header>
-    <div class="hero">
-      <div class="shell hero-body">
-        <div v-if="$route.meta.sample">
-          <h1>青河水文站 <span>历史样本</span></h1>
-          <div class="meta">
-            <span>第 4 场洪水</span>
-            <span><ElIcon><Calendar /></ElIcon>{{ points[0].time }} — {{ points.at(-1).time }}</span>
-            <span><ElIcon><Clock /></ElIcon>6 小时间隔</span>
+    <RouterView v-if="$route.path === '/'" :key="$route.fullPath" />
+    <template v-else>
+      <div class="hero">
+        <div class="shell hero-body">
+          <div v-if="$route.meta.sample">
+            <h1>青河水文站 <span>历史样本</span></h1>
+            <div class="meta">
+              <span>第 4 场洪水</span>
+              <span><ElIcon><Calendar /></ElIcon>{{ points[0].time }} — {{ points.at(-1).time }}</span>
+              <span><ElIcon><Clock /></ElIcon>6 小时间隔</span>
+            </div>
           </div>
+          <div v-else>
+            <h1>{{ $route.name }}</h1>
+            <div class="meta">{{ roles[user.role] }} · {{ user.displayName }}</div>
+          </div>
+          <button v-if="$route.meta.sample && user.role === 'FORECASTER'" class="download" @click="downloadSample($route.path === '/rainfall')">
+            <ElIcon :size="17"><Download /></ElIcon>导出全场数据
+          </button>
         </div>
-        <div v-else>
-          <h1>{{ $route.name }}</h1>
-          <div class="meta">{{ roles[user.role] }} · {{ user.displayName }}</div>
-        </div>
-        <button v-if="$route.meta.sample && user.role === 'FORECASTER'" class="download" @click="downloadSample($route.path === '/rainfall')">
-          <ElIcon :size="17"><Download /></ElIcon>导出全场数据
-        </button>
       </div>
-    </div>
-    <main class="shell"><RouterView /></main>
+      <main class="shell"><RouterView /></main>
+    </template>
   </div>
 </template>

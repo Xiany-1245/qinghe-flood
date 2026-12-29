@@ -27,8 +27,9 @@ async function submit() {
     if (remember.value) localStorage.setItem('qinghe.username', username.value)
     else localStorage.removeItem('qinghe.username')
     // 只返回当前角色有权访问的页面。
-    const target = menu.value.find(page => page.path === route.query.redirect)
-    await router.replace(target?.path || menu.value[0].path)
+    const target = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    const allowed = menu.value.some(page => page.path === target.split('?')[0])
+    await router.replace(allowed ? target : menu.value[0].path)
   } catch (error) {
     notice.value = error.status === 401 ? '用户名或密码错误，或账号已停用' :
       error.status ? error.message : '无法连接业务服务，请稍后重试'

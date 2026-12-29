@@ -6,7 +6,7 @@ import { user, restoreUser } from '../api'
 export const roles = { FORECASTER: '预报员', LEADER: '值班长', ADMIN: '管理员' }
 const forecast = { roles: ['FORECASTER', 'LEADER'], sample: true }
 const pages = [
-  { path: '/', name: '洪水预报', icon: DataLine, meta: forecast, component: () => import('../views/ForecastView.vue') },
+  { path: '/', name: '洪水预报', icon: DataLine, meta: { roles: forecast.roles }, component: () => import('../views/ForecastView.vue') },
   { path: '/rainfall', name: '站点雨情', icon: Pouring, meta: forecast, component: () => import('../views/RainfallView.vue') },
   { path: '/records', name: '时段明细', icon: Tickets, meta: forecast, component: () => import('../views/RecordsView.vue') },
   { path: '/observations', name: '观测数据', icon: DataAnalysis, meta: { roles: forecast.roles }, component: () => import('../views/ObservationsView.vue') },
@@ -31,7 +31,7 @@ const sessionReady = restoreUser()
 router.beforeEach(async to => {
   await sessionReady
   if (!user.value) {
-    if (to.path !== '/login') return { path: '/login', query: { redirect: to.path } }
+    if (to.path !== '/login') return { path: '/login', query: { redirect: to.fullPath } }
     return
   }
   if (!to.meta.roles?.includes(user.value.role)) return menu.value[0].path

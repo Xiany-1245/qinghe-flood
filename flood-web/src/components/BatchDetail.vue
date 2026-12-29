@@ -93,9 +93,13 @@ onMounted(() => load())
   <section>
     <div class="panel-title wrap">
       <RouterLink to="/observations"><ElIcon><ArrowLeft /></ElIcon>返回批次</RouterLink>
-      <button v-if="canEdit && batch && batch.status !== 'REJECTED'" class="outline" :disabled="busy" @click="recheck">
-        <ElIcon><Refresh /></ElIcon>重新质控
-      </button>
+      <div v-if="canEdit && batch && batch.status !== 'REJECTED'" class="actions">
+        <button class="outline" :disabled="busy" @click="recheck">
+          <ElIcon><Refresh /></ElIcon>重新质控
+        </button>
+        <RouterLink v-if="!busy && ['READY', 'DEGRADED'].includes(batch.status)" class="primary" style="color: white"
+                    :to="{ path: '/', query: { view: 'start', event: batch.eventId, batch: batch.batchId } }">手动起报</RouterLink>
+      </div>
     </div>
     <template v-if="batch">
       <div class="summary">

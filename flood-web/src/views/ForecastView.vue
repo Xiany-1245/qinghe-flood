@@ -1,86 +1,118 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElIcon } from 'element-plus'
-import { ArrowRight } from '@element-plus/icons-vue'
-import ChartPanel from '../components/ChartPanel.vue'
-import FlowTable from '../components/FlowTable.vue'
-import MetricStrip from '../components/MetricStrip.vue'
-import { points, peak } from '../data/sample'
+import { Plus, List, DataLine, Loading } from '@element-plus/icons-vue'
+import { user, request } from '../api'
+import { query, dateTime } from '../api/observations'
+import { kinds, options, statuses, pending, schemeName } from '../api/forecasts'
+import ForecastStart from '../components/ForecastStart.vue'
+import ForecastTasks from '../components/ForecastTasks.vue'
+import ForecastResult from '../components/ForecastResult.vue'
+import './forecast.css'
 
-const range = ref('全场')
-const center = points.indexOf(peak)
-const rows = computed(() => range.value === '全场' ? points : points.slice(center - 6, center + 7))
-const warning = 500
+const route = useRoute()
+const canStart = user.value.role === 'FORECASTER'
+const start = canStart && route.query.view === 'start'
+const list = route.query.view === 'tasks'
+const events = ref([])
+const schemes = ref([])
+const basins = ref([])
+const task = ref(null)
+const busy = ref(true)
+const error = ref('')
+const event = computed(() => events.value.find(e => e.eventId === task.value?.eventId))
+const basin = computed(() => basins.value.find(b => b.basinId === event.value?.basinId))
+const title = start ? '手动起报' : list ? '预报任务' : '洪水预报'
+let timer
+let closed = false
 
-// 保留各时段原始数值，悬停查看同一时刻的模拟值和实测值。
-const option = computed(() => ({
-  animationDuration: 360,
-  textStyle: { fontFamily: 'Segoe UI, Microsoft YaHei, sans-serif', color: '#6b7c91' },
-  tooltip: {
-    trigger: 'axis', confine: true, borderWidth: 0, padding: [12, 16],
-    valueFormatter: value => value.toFixed(2) + ' m³/s',
-    axisPointer: { lineStyle: { color: '#91a3bc', type: 'dashed' } },
-  },
-  legend: { top: 2, right: 10, itemGap: 22, itemWidth: 24, itemHeight: 8, textStyle: { color: '#445773', fontSize: 13 } },
-  grid: { top: 51, bottom: 34, left: 48, right: 32 },
-  xAxis: {
-    type: 'category', data: rows.value.map(p => p.time), boundaryGap: false,
-    axisTick: { show: false }, axisLine: { lineStyle: { color: '#dae2ee' } },
-    axisLabel: {
-      margin: 14, hideOverlap: true,
-      interval: range.value === '全场' ? 3 : 1,
-      formatter: time => time.slice(5, range.value === '全场' ? 10 : 16),
-    },
-  },
-  yAxis: {
-    type: 'value', name: '流量 (m³/s)', nameGap: 25, nameTextStyle: { align: 'left', padding: [0, 0, 0, -32] },
-    min: 0, max: warning, interval: 100, axisLabel: { margin: 12 },
-    splitLine: { lineStyle: { color: '#dfe7f1', type: 'dashed' } },
-  },
-  series: [
-    {
-      name: '模拟流量', type: 'line', data: rows.value.map(p => p.simulated),
-      color: '#2164eb', symbol: 'none', lineStyle: { width: 3 },
-      areaStyle: { color: {
-        type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
-        colorStops: [{ offset: 0, color: 'rgba(39,117,250,.4)' }, { offset: 1, color: 'rgba(39,117,250,.025)' }],
-      } },
-      markLine: {
-        silent: true, symbol: 'none', lineStyle: { type: [6, 5], color: '#e8993c' },
-        label: { position: 'insideEndBottom', formatter: '警戒流量 ' + warning, color: '#bc6d1d', distance: 8 },
-        data: [{ yAxis: warning }],
-      },
-      markPoint: {
-        symbol: 'circle', symbolSize: 12, itemStyle: { color: '#2164eb', borderColor: 'white', borderWidth: 2 },
-        label: { position: 'top', distance: 6, formatter: peak.simulated.toFixed(2),
-          color: '#fff', fontWeight: 600, backgroundColor: '#2164eb', borderRadius: 5, padding: [5, 8] },
-        data: [{ type: 'max' }],
-      },
-    },
-    {
-      name: '实测流量', type: 'line', data: rows.value.map(p => p.observed),
-      color: '#08a28d', symbol: 'emptyCircle', symbolSize: 6, lineStyle: { type: 'dashed', width: 2 },
-    },
-  ],
-}))
+// 仅在等待计算结果时轮询当前任务，离开详情页即停止。
+async function refresh(id) {
+  try {
+    task.value = await request('/forecasts/' + id)
+    if (!closed && pending(task.value)) timer = setTimeout(() => refresh(id), 2500)
+  } catch (e) {
+    error.value = e.status ? e.message : '获取任务失败，请重试'
+  }
+}
+
+async function load() {
+  busy.value = true
+  error.value = ''
+  try {
+    const [floods, plans, areas] = await Promise.all([options('/events'), options('/schemes'), request('/basins')])
+    events.value = floods
+    schemes.value = plans
+    basins.value = areas
+    if (!start && !list) {
+      const id = route.query.task || (await query('/forecasts', { kind: 'BUSINESS', size: 1 })).items[0]?.taskId
+      if (id && !closed) await refresh(encodeURIComponent(id))
+    }
+  } catch (e) {
+    error.value = e.status ? e.message : '无法连接业务服务'
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(load)
+onUnmounted(() => {
+  closed = true
+  clearTimeout(timer)
+})
 </script>
 
 <template>
-  <MetricStrip />
-  <section>
-    <div class="panel-title">
-      <h2>流量过程线</h2>
-      <div class="segments">
-        <button v-for="name in ['全场', '洪峰时段']" :key="name" :aria-pressed="range === name" @click="range = name">{{ name }}</button>
+  <div class="hero">
+    <div class="shell hero-body forecast-head">
+      <div>
+        <h1>{{ title }} <span v-if="task">#{{ task.taskId }} · {{ statuses[task.status] }}</span></h1>
+        <div v-if="task" class="meta">
+          <span>{{ event?.code }} · {{ kinds[task.kind] }}</span>
+          <span>{{ dateTime(task.forecastAt) }} 起报</span>
+          <span>{{ schemeName(schemes, task.schemeId) }}</span>
+        </div>
+        <div v-else class="meta">青河流域 · 青河水文站</div>
+      </div>
+      <div class="head-actions">
+        <RouterLink v-if="!list" class="glass" to="/?view=tasks"><ElIcon><List /></ElIcon>任务列表</RouterLink>
+        <RouterLink v-else class="glass" to="/"><ElIcon><DataLine /></ElIcon>最近预报</RouterLink>
+        <RouterLink v-if="canStart && !start" class="download" to="/?view=start"><ElIcon><Plus /></ElIcon>手动起报</RouterLink>
       </div>
     </div>
-    <ChartPanel :option="option" aria-label="青河水文站模拟流量与实测流量对比" />
-  </section>
-  <section>
-    <div class="panel-title">
-      <h2>洪峰前后时段</h2>
-      <RouterLink to="/records">全部明细 <ElIcon><ArrowRight /></ElIcon></RouterLink>
-    </div>
-    <FlowTable :rows="points.slice(center - 2, center + 3)" />
-  </section>
+  </div>
+  <main class="shell fc">
+    <section v-if="error" class="placeholder" role="alert">{{ error }}<button class="action" @click="load">重试</button></section>
+    <section v-else-if="busy" class="placeholder">正在加载…</section>
+    <ForecastStart v-else-if="start" :events="events" :schemes="schemes" />
+    <ForecastTasks v-else-if="list" :events="events" :schemes="schemes" />
+    <section v-else-if="!task" class="placeholder">
+      <ElIcon :size="38"><DataLine /></ElIcon>
+      <h2>暂无预报任务</h2>
+      <RouterLink v-if="canStart" class="action" to="/?view=start">选择观测批次并起报</RouterLink>
+    </section>
+    <section v-else-if="pending(task)" class="placeholder" role="status">
+      <ElIcon :size="34" class="is-loading"><Loading /></ElIcon>
+      <h2>任务 #{{ task.taskId }} · {{ statuses[task.status] }}</h2>
+      计算完成后将自动显示结果
+    </section>
+    <template v-else>
+      <section v-if="task.failure || task.rejectionReason || task.status === 'FAILED'" class="hint alarm">
+        {{ task.rejectionReason || task.failure?.message || '计算失败，请检查输入数据' }}
+      </section>
+      <ForecastResult v-if="task.points?.length" :task="task" :warning="basin?.thresholds.warnQ" />
+      <section class="panel-title wrap provenance">
+        <div class="actions">
+          <RouterLink :to="{ path: '/observations', query: { batch: task.batchId } }">观测批次 #{{ task.batchId }}</RouterLink>
+          <RouterLink v-if="task.sourceId" :to="{ query: { task: task.sourceId } }">原任务 #{{ task.sourceId }}</RouterLink>
+          <span>方案 #{{ task.schemeId }}</span>
+          <span>创建于 {{ dateTime(task.createdAt) }}</span>
+          <span v-if="task.finishedAt">完成于 {{ dateTime(task.finishedAt) }}</span>
+        </div>
+        <RouterLink v-if="canStart && task.kind === 'BUSINESS' && ['FAILED','REJECTED','ISSUED'].includes(task.status)"
+                    class="action" :to="{ query: { view: 'start', source: task.taskId, event: task.eventId, batch: task.batchId, scheme: task.schemeId } }">重新起报</RouterLink>
+      </section>
+    </template>
+  </main>
 </template>

@@ -39,7 +39,7 @@ watch(filtered, () => { page.value = 1 })
         </label>
       </div>
     </div>
-    <FlowTable :rows="filtered" :page="page" :size="size" sortable @sort="page = 1" />
+    <FlowTable :rows="filtered" :peak="peak" :page="page" :size="size" sortable @sort="page = 1" />
     <div class="pagination">
       <span>流量误差 = 模拟流量 − 实测流量</span>
       <ElPagination v-model:current-page="page" :page-size="size" :total="filtered.length" layout="prev, pager, next" />
