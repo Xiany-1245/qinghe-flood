@@ -40,7 +40,7 @@ public class AuditService {
         String action = item.getAction();
         if (action.startsWith("FORECAST_")) item.setAction(action.substring("FORECAST_".length()));
         return switch (action) {
-            case "FORECAST_SUBMIT", "FORECAST_REJECT", "FORECAST_ISSUE" ->
+            case "FORECAST_SUBMIT", "FORECAST_REJECT", "FORECAST_ISSUE", "WARNING_HANDLE" ->
                     Map.of("before", data.path("from").asText(), "after", data.path("to").asText());
             case "FORECAST_CREATE", "FORECAST_REPLAY", "FORECAST_COMPARE" -> Map.of("after", "QUEUED");
             case "FORECAST_FAILED" -> Map.of("before", "RUNNING", "after", "FAILED");

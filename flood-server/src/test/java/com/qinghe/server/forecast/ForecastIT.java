@@ -2,6 +2,7 @@ package com.qinghe.server.forecast;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qinghe.pojo.vo.SimulationResult;
 import com.qinghe.server.mapper.ForecastMapper;
 import com.qinghe.server.mapper.UserMapper;
 import com.qinghe.server.service.*;
@@ -22,6 +23,7 @@ import org.springframework.web.client.RestClientException;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -307,5 +309,57 @@ class ForecastIT {
             assertTrue(row.get("peakErrorQ").isEmpty() && row.get("peakErrorHours").isEmpty());
             assertFalse(row.get("unavailableReason").isEmpty());
         }
+    }
+
+    // 注入四个边界洪峰，沿用实际结果入库和预警流程。
+    private long warningTask(double peak) throws Exception {
+        String date = "2023-08-27T00:00:00+08:00";
+        long id = submit(UUID.randomUUID().toString(), date, 202);
+        mapper.claim(id);
+        var point = new SimulationResult.Point(OffsetDateTime.parse(date), peak);
+        results.save(id, mapper.snapshot(id), List.of(point), List.of(400.0));
+        return id;
+    }
+
+    private JsonNode handleWarning(long id, String auth, String key, String opinion, int expected) throws Exception {
+        var response = mvc.perform(post("/api/v1/warnings/{id}/handle", id).header("Authorization", auth)
+                        .header("Idempotency-Key", key).contentType("application/json")
+                        .content(json.writeValueAsBytes(Map.of("opinion", opinion))))
+                .andExpect(status().is(expected)).andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray());
+    }
+
+    @Test
+    void warningLevelsAndHandling() throws Exception {
+        long normal = warningTask(499.99);
+        assertEquals("NORMAL", mapper.detail(normal).getSeverity());
+        assertEquals("ALERT", mapper.detail(warningTask(500)).getSeverity());
+        assertEquals("ALERT", mapper.detail(warningTask(899.99)).getSeverity());
+        long id = warningTask(900);
+        assertEquals("GUARANTEE", mapper.detail(id).getSeverity());
+
+        String leader = "Bearer " + jwt.generate(users.find("leader"));
+        String admin = "Bearer " + jwt.generate(users.find("admin"));
+        String key = UUID.randomUUID().toString();
+        mvc.perform(get("/api/v1/warnings").header("Authorization", token)
+                        .param("severity", "GUARANTEE").param("handled", "false").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].taskId").value(id))
+                .andExpect(jsonPath("$.items[0].handledAt").doesNotExist());
+        handleWarning(normal, token, key, "确认", 404);
+        handleWarning(id, admin, key, "确认", 403);
+        handleWarning(id, leader, key, "  ", 400);
+        var saved = handleWarning(id, leader, key, "已核对洪峰", 200);
+        assertEquals(500, saved.at("/thresholds/warnQ").asDouble());
+        assertEquals(900, saved.at("/thresholds/guaranteeQ").asDouble());
+        assertTrue(saved.hasNonNull("handledAt"));
+        assertEquals(saved, handleWarning(id, leader, key, "已核对洪峰", 200));
+        handleWarning(id, leader, key, "更改意见", 409);
+        handleWarning(id, token, "second", "重复处理", 409);
+        mvc.perform(get("/api/v1/warnings").header("Authorization", leader).param("handled", "true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].opinion").value("已核对洪峰"));
+        assertEquals("READY", mapper.detail(id).getStatus());
+        assertEquals(1, db.queryForObject("""
+                SELECT COUNT(*) FROM audit_log WHERE task_id=? AND actor_id=? AND action_code='WARNING_HANDLE'
+                """, Integer.class, id, users.find("leader").userId()));
     }
 }
