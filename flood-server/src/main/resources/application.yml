@@ -28,3 +28,5 @@ qinghe:
   model:
     base-url: ${QINGHE_MODEL_URL:http://127.0.0.1:8081}
     timeout: 45s
+    artifacts:
+      xaj-a64808c: xaj-service:a64808c

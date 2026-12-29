@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.qinghe.server.mapper.SchemeMapper">
+    <resultMap id="scheme" type="com.qinghe.pojo.vo.SchemeVO" autoMapping="true">
+        <id property="schemeId" column="id"/>
+        <collection property="jobIds" ofType="java.lang.Long" notNullColumn="job_id">
+            <id column="job_id"/>
+        </collection>
+    </resultMap>
+    <sql id="columns">
+        s.*, (s.default_slot IS NOT NULL) AS is_default,
+        s.regression ->> '$.verdict' AS regression_verdict, j.id AS job_id
+    </sql>
+    <sql id="filter">
+        <where>
+            <if test="code != null">AND code=#{code}</if>
+            <if test="status != null">AND status=#{status}</if>
+            <if test="selectable">AND status IN ('ACTIVE','TRIAL')</if>
+        </where>
+    </sql>
+    <select id="list" resultMap="scheme">
+        SELECT <include refid="columns"/>
+        FROM (SELECT * FROM scheme <include refid="filter"/> ORDER BY id DESC LIMIT #{size} OFFSET #{offset}) s
+        LEFT JOIN job_def j ON j.scheme_id=s.id ORDER BY s.id DESC,j.id
+    </select>
+    <select id="count" resultType="int">
+        SELECT COUNT(*) FROM scheme <include refid="filter"/>
+    </select>
+    <select id="detail" resultMap="scheme">
+        SELECT <include refid="columns"/> FROM scheme s
+        LEFT JOIN job_def j ON j.scheme_id=s.id WHERE s.id=#{id} ORDER BY j.id
+    </select>
+</mapper>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.qinghe.server.mapper.VersionMapper">
+    <resultMap id="parameterVersion" type="com.qinghe.pojo.vo.ParameterVersion">
+        <id property="paramId" column="id"/>
+        <result property="versionCode" column="version_code"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="reason" column="reason"/>
+        <association property="values" javaType="java.util.LinkedHashMap">
+            <result property="K" column="k" javaType="double"/>
+            <result property="WUM" column="wum" javaType="double"/>
+            <result property="WLM" column="wlm" javaType="double"/>
+            <result property="WDM" column="wdm" javaType="double"/>
+            <result property="C" column="c" javaType="double"/>
+            <result property="B" column="b" javaType="double"/>
+            <result property="IM" column="im" javaType="double"/>
+            <result property="SM" column="sm" javaType="double"/>
+            <result property="EX" column="ex" javaType="double"/>
+            <result property="KI" column="ki" javaType="double"/>
+            <result property="KG" column="kg" javaType="double"/>
+            <result property="CS" column="cs" javaType="double"/>
+            <result property="CI" column="ci" javaType="double"/>
+            <result property="CG" column="cg" javaType="double"/>
+            <result property="KE" column="ke" javaType="double"/>
+            <result property="X" column="x" javaType="double"/>
+        </association>
+    </resultMap>
+
+    <select id="parameters" resultMap="parameterVersion">
+        SELECT * FROM param_version ORDER BY id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="parameter" resultMap="parameterVersion">
+        SELECT * FROM param_version WHERE id=#{id}
+    </select>
+    <select id="parameterByCode" resultMap="parameterVersion">
+        SELECT * FROM param_version WHERE version_code=#{code}
+    </select>
+</mapper>
