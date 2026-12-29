@@ -8,6 +8,7 @@ spring:
     import:
       - "optional:file:${user.home}/.qinghe/flood-server.properties"
       - "optional:file:${user.home}/.qinghe/auth.properties"
+      - "optional:file:${user.home}/.qinghe/model.properties"
   datasource:
     url: jdbc:mysql://${QINGHE_DB_HOST:127.0.0.1}:${QINGHE_DB_PORT:3306}/${QINGHE_DB_NAME:qinghe_flood}?connectionTimeZone=Asia/Shanghai&characterEncoding=UTF-8&sslMode=REQUIRED
     username: ${QINGHE_DB_USER:qinghe_app}
@@ -24,3 +25,6 @@ mybatis:
 qinghe:
   jwt:
     expires-in: 3600
+  model:
+    base-url: ${QINGHE_MODEL_URL:http://127.0.0.1:8081}
+    timeout: 45s
