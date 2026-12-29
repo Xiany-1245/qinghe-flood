@@ -1,10 +1,12 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import { user } from '../api'
 import { ElPagination } from 'element-plus'
 import { statuses, kinds, pending, schemeName } from '../api/forecasts'
 import { query, pageSize, dateTime } from '../api/observations'
 
 defineProps({ events: Array, schemes: Array })
+const todo = user.value.role === 'LEADER' ? 'REVIEW' : 'READY'
 const filters = ref({})
 const applied = ref({})
 const page = ref(1)
@@ -32,6 +34,11 @@ async function load(number = 1, background = false) {
   }
 }
 
+function showTodo() {
+  filters.value = { status: todo, kind: 'BUSINESS' }
+  search()
+}
+
 function search() {
   const { from, to, ...values } = filters.value
   applied.value = {
@@ -51,7 +58,10 @@ onUnmounted(() => {
   <section class="tasks">
     <div class="panel-title wrap">
       <div class="heading"><h2>任务列表</h2><span>共 {{ tasks.total }} 条</span></div>
-      <button class="text-button" :disabled="loading" @click="load(page)">刷新列表</button>
+      <div class="actions">
+        <button class="text-button" :disabled="loading" @click="showTodo">{{ todo === 'REVIEW' ? '待我审核' : '待提交预报' }}</button>
+        <button class="text-button" :disabled="loading" @click="load(page)">刷新列表</button>
+      </div>
     </div>
     <form class="actions filters-row" @submit.prevent="search">
       <select v-model="filters.eventId" aria-label="洪水场次">
@@ -92,7 +102,9 @@ onUnmounted(() => {
             <td data-label="创建">{{ dateTime(row.createdAt) }}</td>
             <td data-label="洪峰">{{ row.peakQ?.toFixed(2) ?? '—' }}</td>
             <td><span class="tag" :class="row.status">{{ statuses[row.status] }}</span></td>
-            <td><RouterLink :to="{ query: { task: row.taskId } }">查看详情</RouterLink></td>
+            <td><RouterLink :to="{ query: { task: row.taskId } }">
+              {{ row.kind === 'BUSINESS' && row.status === todo ? (todo === 'REVIEW' ? '去审核' : '核对结果') : '查看详情' }}
+            </RouterLink></td>
           </tr>
         </tbody>
       </table>

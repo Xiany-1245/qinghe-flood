@@ -8,6 +8,7 @@ import { query, dateTime } from '../api/observations'
 import { kinds, options, statuses, pending, schemeName } from '../api/forecasts'
 import ForecastStart from '../components/ForecastStart.vue'
 import ForecastTasks from '../components/ForecastTasks.vue'
+import ForecastReview from '../components/ForecastReview.vue'
 import ForecastResult from '../components/ForecastResult.vue'
 import './forecast.css'
 
@@ -98,9 +99,11 @@ onUnmounted(() => {
       计算完成后将自动显示结果
     </section>
     <template v-else>
-      <section v-if="task.failure || task.rejectionReason || task.status === 'FAILED'" class="hint alarm">
-        {{ task.rejectionReason || task.failure?.message || '计算失败，请检查输入数据' }}
+      <section v-if="task.failure || task.status === 'FAILED'" class="hint alarm">
+        {{ task.failure?.message || '计算失败，请检查输入数据' }}
       </section>
+      <ForecastReview v-if="task.kind === 'BUSINESS' && task.points?.length" :task="task"
+                      :scheme="schemeName(schemes, task.schemeId)" @refresh="refresh(task.taskId)" />
       <ForecastResult v-if="task.points?.length" :task="task" :warning="basin?.thresholds.warnQ" />
       <section class="panel-title wrap provenance">
         <div class="actions">

@@ -4,7 +4,7 @@ import { ElIcon, ElPagination } from 'element-plus'
 import { Download } from '@element-plus/icons-vue'
 import { user } from '../api'
 import { dateTime } from '../api/observations'
-import { levels, exportErrors } from '../api/forecasts'
+import { levels, exportErrors, qualityNote } from '../api/forecasts'
 import ChartPanel from './ChartPanel.vue'
 import FlowTable from './FlowTable.vue'
 import MetricStrip from './MetricStrip.vue'
@@ -12,8 +12,6 @@ import MetricStrip from './MetricStrip.vue'
 const { task, warning } = defineProps({ task: Object, warning: Number })
 const range = ref('全场')
 const page = ref(1)
-const labels = { MISSING: '缺测', FORMAT: '格式错误', NEGATIVE: '负值', TIME: '时间轴异常', P: '面雨量', EM: '蒸发量', Q: '实测流量' }
-const qualityNote = text => text.split(' ').map(word => labels[word] || word).join(' · ')
 const downloadError = ref('')
 const points = task.points.map(p => ({
   time: dateTime(p.time), simulated: p.simulatedQ, observed: p.observedQ ?? null,
