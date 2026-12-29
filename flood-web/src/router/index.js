@@ -1,6 +1,6 @@
 import { computed, watch } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
-import { DataLine, SetUp, Pouring, Tickets, Monitor, Document, DataAnalysis, Collection } from '@element-plus/icons-vue'
+import { DataLine, Warning, SetUp, Pouring, Tickets, Monitor, Document, DataAnalysis, Collection } from '@element-plus/icons-vue'
 import { user, restoreUser } from '../api'
 
 export const roles = { FORECASTER: '预报员', LEADER: '值班长', ADMIN: '管理员' }
@@ -13,6 +13,7 @@ const pages = [
   { path: '/observations', name: '观测数据', icon: DataAnalysis, meta: { roles: forecast.roles }, component: () => import('../views/ObservationsView.vue') },
   { path: '/monitor', name: '系统监控', icon: Monitor, meta: { roles: ['ADMIN'] }, component: () => import('../views/MonitorView.vue') },
   { path: '/versions', name: '模型方案', icon: SetUp, meta: { roles: ['FORECASTER', 'ADMIN'] }, component: () => import('../views/VersionsView.vue') },
+  { path: '/warnings', name: '预警中心', icon: Warning, meta: { roles: ['FORECASTER', 'LEADER'] }, component: () => import('../views/WarningsView.vue') },
   { path: '/audits', name: '操作记录', icon: Document, meta: { roles: ['LEADER', 'ADMIN'] }, component: () => import('../views/AuditView.vue') },
 ]
 
