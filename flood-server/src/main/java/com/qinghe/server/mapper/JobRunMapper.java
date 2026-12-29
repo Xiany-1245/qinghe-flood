@@ -59,7 +59,4 @@ public interface JobRunMapper {
 
     @Select("SELECT id FROM forecast_task WHERE kind='BUSINESS' AND status='REVIEW' ORDER BY id FOR SHARE")
     List<Long> pendingReviews();
-
-    @Select("SELECT 1")
-    int ping();
 }

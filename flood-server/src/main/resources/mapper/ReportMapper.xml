@@ -1,18 +1,40 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.qinghe.server.mapper.ReportMapper">
+    <sql id="report">
+        SELECT run_id,report_date,window_start,window_end,
+               metrics->'$.services' services,metrics->'$.statistics' statistics
+        FROM daily_report
+    </sql>
+
+    <select id="list" resultType="com.qinghe.pojo.vo.DailyReportVO">
+        <include refid="report"/>
+        <if test="date != null">WHERE report_date=#{date}</if>
+        ORDER BY report_date DESC,window_end DESC,run_id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="int">
+        SELECT COUNT(*) FROM daily_report
+        <if test="date != null">WHERE report_date=#{date}</if>
+    </select>
+
+    <select id="find" resultType="com.qinghe.pojo.vo.DailyReportVO">
+        <include refid="report"/> WHERE run_id=#{runId}
+    </select>
+
     <!-- 按场次取统计窗口内最新批次，按站点和时刻去重。 -->
     <select id="statistics" resultType="map">
         WITH ranked AS (
             SELECT id,event_id,ROW_NUMBER() OVER(PARTITION BY event_id ORDER BY imported_at DESC,id DESC) rn
-            FROM import_batch WHERE imported_at BETWEEN #{start} AND #{end}
+            FROM import_batch WHERE imported_at &gt;= #{start} AND imported_at &lt; #{end}
         ), batches AS (
-            SELECT b.id,e.period_count,e.start_at,e.end_at,
+            SELECT b.id,e.period_count,e.start_at,e.end_at,basin.step_hours,
                    (SELECT COUNT(*) FROM station s WHERE s.basin_id=e.basin_id AND s.kind='RAIN') stations
-            FROM ranked b JOIN flood_event e ON e.id=b.event_id WHERE b.rn=1
+            FROM ranked b JOIN flood_event e ON e.id=b.event_id JOIN basin ON basin.id=e.basin_id WHERE b.rn=1
         ), observations AS (
             SELECT o.* FROM batches b JOIN observation o ON o.batch_id=b.id
             WHERE o.observed_at BETWEEN b.start_at AND b.end_at
+              AND MOD(TIMESTAMPDIFF(SECOND,b.start_at,o.observed_at),3600*b.step_hours)=0
         ), arrivals AS (
             SELECT COUNT(DISTINCT o.batch_id,o.observed_at,r.station_id) received
             FROM observations o JOIN station_rain r ON r.obs_id=o.id WHERE r.rain_mm IS NOT NULL
@@ -25,29 +47,35 @@
             SELECT COALESCE(SUM(period_count*stations),0) expected,
                    COALESCE(SUM(period_count*(stations+3)),0) expectedFields FROM batches
         ), tasks AS (
-            SELECT COUNT(*) started,COUNT(finished_at) finished,
-                   COUNT(IF(finished_at IS NOT NULL AND status!='FAILED',1,NULL)) successful,
-                   ROUND(AVG(TIMESTAMPDIFF(MICROSECOND,started_at,finished_at)/1000)) avgDurationMs
-            FROM forecast_task WHERE kind='BUSINESS' AND started_at BETWEEN #{start} AND #{end}
+            SELECT COUNT(*) started,COUNT(IF(finished_at &lt; #{end},1,NULL)) finished,
+                   COUNT(IF(finished_at &lt; #{end} AND status!='FAILED',1,NULL)) successful,
+                   ROUND(AVG(IF(finished_at &lt; #{end},TIMESTAMPDIFF(MICROSECOND,started_at,finished_at)/1000,NULL))) avgDurationMs
+            FROM forecast_task WHERE kind='BUSINESS' AND started_at &gt;= #{start} AND started_at &lt; #{end}
         ), warnings AS (
             SELECT COUNT(IF(severity='ALERT',1,NULL)) alertCount,
-                   COUNT(IF(severity='GUARANTEE',1,NULL)) guaranteeCount,COUNT(handled_at) handledCount
-            FROM warning WHERE created_at BETWEEN #{start} AND #{end}
+                   COUNT(IF(severity='GUARANTEE',1,NULL)) guaranteeCount,COUNT(IF(handled_at &lt; #{end},1,NULL)) handledCount
+            FROM warning WHERE created_at &gt;= #{start} AND created_at &lt; #{end}
         ), samples AS (
-            SELECT ended_at,LEAD(ended_at,1,#{end}) OVER(ORDER BY ended_at,id) next_at,status
-            FROM job_run WHERE details->>'$.kind'='HEALTH' AND ended_at BETWEEN #{start} AND #{end}
+            SELECT GREATEST(ended_at,#{start}) sampled_at,
+                   LEAD(ended_at,1,#{end}) OVER(ORDER BY ended_at,id) next_at,status
+            FROM job_run
+            WHERE details->>'$.kind'='HEALTH' AND ended_at &lt; #{end}
+              AND (ended_at &gt;= #{start} OR id=(
+                  SELECT id FROM job_run WHERE details->>'$.kind'='HEALTH' AND ended_at &lt; #{start}
+                  ORDER BY ended_at DESC,id DESC LIMIT 1
+              ))
         ), uptime AS (
-            SELECT COALESCE(SUM(TIMESTAMPDIFF(SECOND,ended_at,next_at)),0) observedSeconds,
-                   COALESCE(SUM(IF(status='FAILED',TIMESTAMPDIFF(SECOND,ended_at,next_at),0)),0) downtimeSeconds
+            SELECT COALESCE(SUM(TIMESTAMPDIFF(SECOND,sampled_at,next_at)),0) observedSeconds,
+                   COALESCE(SUM(IF(status='FAILED',TIMESTAMPDIFF(SECOND,sampled_at,next_at),0)),0) downtimeSeconds
             FROM samples
         )
-        SELECT expected,received,received/NULLIF(expected,0) arrivalRate,expectedFields,
+        SELECT expected,received,1.0E0*received/NULLIF(expected,0) arrivalRate,expectedFields,
                GREATEST(0,expectedFields-received-measured) missingFields,
-               GREATEST(0,expectedFields-received-measured)/NULLIF(expectedFields,0) missingRate,
-               (SELECT COUNT(*) FROM quality_issue WHERE found_at BETWEEN #{start} AND #{end}) issueCount,
-               tasks.*,successful/NULLIF(finished,0) successRate,warnings.*,
-               (SELECT COUNT(*) FROM job_run WHERE status='FAILED' AND ended_at BETWEEN #{start} AND #{end}) failedRuns,
-               uptime.*,1-downtimeSeconds/NULLIF(observedSeconds,0) availability
+               1.0E0*GREATEST(0,expectedFields-received-measured)/NULLIF(expectedFields,0) missingRate,
+               (SELECT COUNT(*) FROM quality_issue WHERE found_at &gt;= #{start} AND found_at &lt; #{end}) issueCount,
+               tasks.*,1.0E0*successful/NULLIF(finished,0) successRate,warnings.*,
+               (SELECT COUNT(*) FROM job_run WHERE status='FAILED' AND ended_at &gt;= #{start} AND ended_at &lt; #{end}) failedRuns,
+               uptime.*,1-1.0E0*downtimeSeconds/NULLIF(observedSeconds,0) availability
         FROM expected_data CROSS JOIN arrivals CROSS JOIN coverage CROSS JOIN tasks CROSS JOIN warnings CROSS JOIN uptime
     </select>
 </mapper>

@@ -3,21 +3,15 @@ package com.qinghe.server.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qinghe.pojo.dto.ForecastRequest;
-import com.qinghe.server.client.ModelClient;
 import com.qinghe.server.mapper.JobRunMapper;
-import com.qinghe.server.mapper.ReportMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.UncheckedIOException;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import java.util.Map;
 
 @Slf4j
@@ -25,11 +19,10 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class JobWorker {
     private final JobRunMapper runs;
-    private final ReportMapper reports;
+    private final MonitorService monitor;
     private final ForecastService forecasts;
     private final BatchQualityService quality;
     private final MessageService messages;
-    private final ModelClient model;
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
 
@@ -44,7 +37,7 @@ public class JobWorker {
         try {
             var plan = runs.plan(id);
             var health = switch (plan.kind()) {
-                case "HEALTH", "REPORT" -> health();
+                case "HEALTH", "REPORT" -> monitor.services();
                 default -> Map.<String, String>of();
             };
             transaction.executeWithoutResult(tx -> {
@@ -64,9 +57,9 @@ public class JobWorker {
                 case "QC" -> inspect();
                 case "FORECAST" -> forecast(id, plan);
                 case "REMIND" -> remind(id);
-                case "HEALTH" -> health.containsValue("DOWN")
+                case "HEALTH" -> !health.values().stream().allMatch("UP"::equals)
                         ? Map.of("services", health, "error", "服务健康检查异常") : Map.of("services", health);
-                case "REPORT" -> report(id, health);
+                case "REPORT" -> Map.of("reportDate", monitor.generate(id, health).toString());
                 default -> Map.of("error", "未知任务类型");
             };
         } catch (JsonProcessingException ex) {
@@ -94,24 +87,5 @@ public class JobWorker {
         var tasks = runs.pendingReviews();
         tasks.forEach(task -> messages.remind(id, task));
         return Map.of("reminded", tasks.size());
-    }
-
-    private Map<String, String> health() {
-        String state;
-        try {
-            state = model.health().status();
-        } catch (RestClientException ex) {
-            state = "DOWN";
-        }
-        return Map.of("server", "UP", "model", state, "mysql", runs.ping() == 1 ? "UP" : "DOWN");
-    }
-
-    private Map<String, Object> report(long id, Map<String, String> health) {
-        ZoneId local = ZoneId.of("Asia/Shanghai");
-        var end = LocalDateTime.now(local).truncatedTo(ChronoUnit.MILLIS);
-        var start = end.toLocalDate().atStartOfDay();
-        var metrics = Map.of("services", health, "statistics", reports.statistics(start, end));
-        reports.save(id, start, end, json.valueToTree(metrics).toString());
-        return Map.of("reportDate", start.toLocalDate().toString());
     }
 }
