@@ -8,6 +8,7 @@ import com.qinghe.pojo.vo.UserVO;
 import com.qinghe.server.mapper.BatchMapper;
 import com.qinghe.server.mapper.ForecastMapper;
 import com.qinghe.server.mapper.ReviewMapper;
+import com.qinghe.server.mapper.ProductMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -28,7 +29,9 @@ public class ReviewService {
     private final BatchMapper batches;
     private final ForecastMapper forecasts;
     private final ReviewMapper reviews;
+    private final ProductMapper products;
     private final ObjectMapper json;
+    private final MessageService messages;
 
     @RequiredArgsConstructor
     public enum Action {
@@ -79,7 +82,7 @@ public class ReviewService {
             message = "预报任务 " + id + (action == Action.SUBMIT ? " 已提交，请审核。" : " 已驳回，请查看驳回原因。");
         }
         forecasts.audit(id, user.userId(), code, reason, audit.toString());
-        reviews.notifyRole(id, action.recipient, action.to, action.title, message);
+        messages.task(id, action.to, action.title, message, action.recipient);
         return response;
     }
 
@@ -107,6 +110,7 @@ public class ReviewService {
         product.set("qualityNotes", source.required("qualityNotes"));
         product.set("points", json.valueToTree(forecasts.points(id)));
         reviews.publish(id, number, signer.userId(), now, product.toString());
-        return product;
+        // 首次签发和历史查询都返回已入库的产品。
+        return json.readTree(products.content(number));
     }
 }

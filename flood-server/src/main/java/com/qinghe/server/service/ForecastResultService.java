@@ -18,6 +18,7 @@ import java.util.*;
 public class ForecastResultService {
     private final ForecastMapper forecasts;
     private final ObjectMapper json;
+    private final MessageService messages;
 
     // 按时段合并模拟和实测流量，保存全场结果。
     @Transactional(rollbackFor = Exception.class)
@@ -36,8 +37,8 @@ public class ForecastResultService {
         if (peak.simulatedQ() >= snapshot.warnQ() && forecasts.isBusiness(id)) {
             boolean high = peak.simulatedQ() >= snapshot.guaranteeQ();
             forecasts.warn(id, high ? "GUARANTEE" : "ALERT");
-            forecasts.notifyUsers(id, "WARNING", "LEADER", high ? "保证流量预警" : "警戒预警",
-                    "预报任务 " + id + " 的模拟洪峰为 " + peak.simulatedQ() + " m³/s");
+            messages.task(id, "WARNING", high ? "保证流量预警" : "警戒预警",
+                    "预报任务 " + id + " 的模拟洪峰为 " + peak.simulatedQ() + " m³/s", "FORECASTER", "LEADER");
         }
     }
 
@@ -71,6 +72,6 @@ public class ForecastResultService {
         var error = ApiError.of(code, message);
         forecasts.audit(id, null, "FORECAST_FAILED", message, json.valueToTree(error).toString());
         if (!forecasts.isBusiness(id)) return;
-        forecasts.notifyUsers(id, "FAILED", "ADMIN", "预报计算失败", "预报任务 " + id + "：" + message);
+        messages.task(id, "FAILED", "预报计算失败", "预报任务 " + id + "：" + message, "FORECASTER", "ADMIN");
     }
 }

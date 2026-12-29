@@ -11,6 +11,7 @@ import com.qinghe.server.mapper.BatchQualityMapper;
 import com.qinghe.server.mapper.BatchQueryMapper;
 import com.qinghe.server.utils.ObservationCsv;
 import org.springframework.http.HttpStatus;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -22,6 +23,7 @@ import java.util.*;
 import static com.qinghe.server.utils.ObservationCsv.*;
 
 @Service
+@RequiredArgsConstructor
 @Transactional(rollbackFor = Exception.class)
 public class BatchQualityService {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
@@ -29,14 +31,7 @@ public class BatchQualityService {
     private final BatchQueryMapper query;
     private final BatchQualityMapper quality;
     private final ObjectMapper json;
-
-    public BatchQualityService(BatchMapper batches, BatchQueryMapper query,
-                               BatchQualityMapper quality, ObjectMapper json) {
-        this.batches = batches;
-        this.query = query;
-        this.quality = quality;
-        this.json = json;
-    }
+    private final MessageService messages;
 
     private record Receipt(String key, CorrectionDTO request, Map<String, String> before, BatchVO result) {}
 
@@ -185,7 +180,8 @@ public class BatchQualityService {
             if (remaining.remove(issue.key())) {
                 quality.refresh(batchId, issue.key(), issue);
             } else {
-                batches.addIssue(batchId, issue, now);
+                batches.insertIssue(batchId, issue, issue.key(), now);
+                messages.quality(batches.lastId(), batchId, issue.field());
             }
         }
         for (String key : remaining) quality.resolve(batchId, key);

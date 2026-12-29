@@ -6,6 +6,7 @@ import com.qinghe.server.utils.ObservationCsv;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qinghe.pojo.vo.BatchVO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,14 +23,11 @@ import org.springframework.web.server.ResponseStatusException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 
 @Service
+@RequiredArgsConstructor
 public class BatchImportService {
     private final BatchMapper mapper;
     private final ObjectMapper json;
-
-    public BatchImportService(BatchMapper mapper, ObjectMapper json) {
-        this.mapper = mapper;
-        this.json = json;
-    }
+    private final MessageService messages;
 
     public record ImportResult(String digest, BatchVO batch, String field, String error) {}
 
@@ -82,7 +80,8 @@ public class BatchImportService {
         int blocking = 0;
         for (var issue : result.issues()) {
             if (!keys.add(issue.key())) continue;
-            mapper.addIssue(batchId, issue, now);
+            mapper.insertIssue(batchId, issue, issue.key(), now);
+            messages.quality(mapper.lastId(), batchId, issue.field());
             if (issue.blocking()) blocking++;
         }
         var batch = new BatchVO(batchId, eventId, fileName, result.status(), result.rows().size(),

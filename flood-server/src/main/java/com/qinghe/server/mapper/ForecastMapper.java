@@ -105,14 +105,6 @@ public interface ForecastMapper {
     @Insert("INSERT INTO warning(task_id,severity,created_at) VALUES(#{id},#{severity},NOW(3))")
     void warn(long id, String severity);
 
-    @Insert("""
-            INSERT INTO inbox(user_id,event_key,body,created_at)
-            SELECT id,CONCAT(#{type},':',#{id}),
-                   JSON_OBJECT('type',#{type},'title',#{title},'body',#{body},'taskId',#{id}),NOW(3)
-            FROM sys_user WHERE enabled=1 AND role_code IN ('FORECASTER',#{role})
-            """)
-    void notifyUsers(long id, String type, String role, String title, String body);
-
     List<ForecastDetail> list(@Param("q") ForecastQuery query, @Param("offset") long offset);
     int count(@Param("q") ForecastQuery query);
     ForecastDetail taskSummary(long id);

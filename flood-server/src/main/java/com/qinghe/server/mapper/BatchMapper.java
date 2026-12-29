@@ -77,18 +77,4 @@ public interface BatchMapper {
             """)
     void insertIssue(long batchId, ObservationCsv.Issue issue, String key, LocalDateTime now);
 
-    @Insert("""
-            INSERT INTO inbox(user_id, event_key, body, created_at)
-            SELECT id, CONCAT('QUALITY:', #{issueId}),
-                   JSON_OBJECT('type', 'QUALITY', 'title', '观测数据异常', 'batchId', #{batchId},
-                               'body', CONCAT('批次 ', #{batchId}, ' 的 ', #{field}, ' 存在异常，请复核。')),
-                   CURRENT_TIMESTAMP(3)
-            FROM sys_user WHERE enabled=1 AND role_code IN ('FORECASTER','LEADER')
-            """)
-    void notifyIssue(long issueId, long batchId, String field);
-
-    default void addIssue(long batchId, ObservationCsv.Issue issue, LocalDateTime now) {
-        insertIssue(batchId, issue, issue.key(), now);
-        notifyIssue(lastId(), batchId, issue.field());
-    }
 }

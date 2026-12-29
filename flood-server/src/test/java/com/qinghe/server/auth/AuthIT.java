@@ -42,7 +42,7 @@ class AuthIT {
     @RestController
     static class Probe {
         @RequireRole("LEADER")
-        @PostMapping("/api/v1/forecasts/{id}/issue")
+        @PostMapping("/api/v1/probe/leader")
         public String issue() { return "ok"; }
 
         @PostMapping("/api/v1/unmarked")
@@ -69,7 +69,7 @@ class AuthIT {
         String leader = login("leader", "LEADER");
         String admin = login("admin", "ADMIN");
         for (String token : new String[]{forecaster, leader, admin}) {
-            mvc.perform(post("/api/v1/forecasts/1/issue").header("Authorization", token))
+            mvc.perform(post("/api/v1/probe/leader").header("Authorization", token))
                     .andExpect(status().is(token.equals(leader) ? 200 : 403));
             if (!token.equals(forecaster)) {
                 mvc.perform(multipart("/api/v1/batches").header("Authorization", token))

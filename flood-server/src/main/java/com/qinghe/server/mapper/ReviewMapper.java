@@ -29,11 +29,4 @@ public interface ReviewMapper {
             """)
     void publish(long id, String number, long signer, OffsetDateTime time, String content);
 
-    @Insert("""
-            INSERT INTO inbox(user_id,event_key,body,created_at)
-            SELECT id,CONCAT(#{type},':',#{id}),
-                   JSON_OBJECT('type',#{type},'title',#{title},'body',#{body},'taskId',#{id}),NOW(3)
-            FROM sys_user WHERE enabled=1 AND role_code=#{role}
-            """)
-    void notifyRole(long id, String role, String type, String title, String body);
 }

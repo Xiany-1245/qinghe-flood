@@ -1,5 +1,6 @@
 package com.qinghe.server.interceptor;
 
+import com.qinghe.pojo.vo.UserVO;
 import com.qinghe.server.annotation.RequireRole;
 import com.qinghe.server.mapper.UserMapper;
 import com.qinghe.server.utils.JwtUtils;
@@ -12,6 +13,7 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+import java.time.Instant;
 import java.util.Arrays;
 
 @Component
@@ -31,13 +33,7 @@ public class TokenInterceptor implements HandlerInterceptor {
                 || header.substring(7).isBlank()) {
             throw new JwtException("缺少登录令牌");
         }
-        var claims = jwt.parse(header.substring(7));
-        var user = users.find(claims.getSubject());
-        if (claims.getExpiration() == null || user == null || !user.enabled()
-                || !Long.toString(user.userId()).equals(claims.get("uid"))
-                || !user.role().equals(claims.get("role"))) {
-            throw new JwtException("登录身份已失效");
-        }
+        var user = authenticate(header.substring(7)).user();
 
         // 未标明允许角色的业务接口默认拒绝访问。
         var roles = handler instanceof HandlerMethod method ? method.getMethodAnnotation(RequireRole.class) : null;
@@ -46,5 +42,23 @@ public class TokenInterceptor implements HandlerInterceptor {
         }
         request.setAttribute("currentUser", user);
         return true;
+    }
+
+    public record Login(UserVO user, Instant expiresAt) {}
+
+    // HTTP 和 WebSocket 共用登录校验。
+    public Login authenticate(String token) {
+        var claims = jwt.parse(token);
+        var user = users.find(claims.getSubject());
+        if (claims.getExpiration() == null || user == null || !user.enabled()
+                || !Long.toString(user.userId()).equals(claims.get("uid"))
+                || !user.role().equals(claims.get("role"))) {
+            throw new JwtException("登录身份已失效");
+        }
+        return new Login(user, claims.getExpiration().toInstant());
+    }
+
+    public boolean active(Login login) {
+        return Instant.now().isBefore(login.expiresAt()) && login.user().equals(users.find(login.user().username()));
     }
 }
