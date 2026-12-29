@@ -10,9 +10,6 @@ const emit = defineEmits(['changed'])
 const id = ref(), base = ref(), item = ref(), changes = ref([])
 const modal = ref(''), file = ref(), form = ref({}), error = ref('')
 const { save, saving, problem } = useAction()
-watch(() => props.params, versions => {
-  if (versions.length && !versions.some(p => p.paramId === id.value)) id.value = versions[0].paramId
-}, { immediate: true })
 
 watch(id, async current => {
   item.value = null
@@ -23,6 +20,10 @@ watch(id, async current => {
     if (id.value === current) item.value = data
   } catch (e) { error.value = errorText(e) }
 })
+
+watch(() => props.params, versions => {
+  if (versions.length && !versions.some(p => p.paramId === id.value)) id.value = versions[0].paramId
+}, { immediate: true })
 
 async function compare() {
   const selected = base.value

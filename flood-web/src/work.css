@@ -1,6 +1,7 @@
 .work {
   --gap: 24px;
-  .panel-title, .controls { flex-wrap: wrap; }
+  &.panel-title, .panel-title, .controls { flex-wrap: wrap; }
+  &.panel-title > button { white-space: nowrap; }
   .controls { display: flex; align-items: center; gap: 10px; }
   .end { justify-content: flex-end; }
   .bar { padding: 0 var(--gap) 18px; }
