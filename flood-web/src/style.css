@@ -131,6 +131,7 @@ tbody tr:hover { background: #eff6ff; }
 }
 @media(max-width:930px) {
   nav .el-icon { display: none; }
+  nav:has(a:nth-child(5)) { gap: 3px; }
   .brand { font-size: 17px; }
   .mini { display: none; }
   .hero-body { padding-block: 30px 62px; }
@@ -194,6 +195,7 @@ tbody tr:hover { background: #eff6ff; }
 }
 @media(max-width: 480px) {
   nav:has(a:nth-child(4)) .el-icon { display: none; }
+  nav:has(a:nth-child(5)) a { font-size: 13px; padding-inline: 1px; }
 }
 @media(max-width:370px) {
   .tools button[title="切换全屏"] { display: none; }

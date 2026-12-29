@@ -42,21 +42,22 @@ export async function restoreUser() {
 
 export async function request(path, { body, headers, ...options } = {}) {
   const token = path === '/auth/login' ? null : sessionStorage.getItem('accessToken')
+  const multipart = body instanceof FormData
   const response = await fetch('/api/v1' + path, {
     ...options,
     headers: {
       ...(token && { Authorization: 'Bearer ' + token }),
-      ...(body && { 'Content-Type': 'application/json' }),
+      ...(body && !multipart && { 'Content-Type': 'application/json' }),
       ...headers,
     },
-    body: body == null ? undefined : JSON.stringify(body),
+    body: multipart || body == null ? body : JSON.stringify(body),
   })
   if (!response.ok) {
     if (response.status === 401 && token && token === sessionStorage.getItem('accessToken')) {
       logout('登录已失效，请重新登录')
     }
     const error = await response.json().catch(() => ({}))
-    throw Object.assign(new Error(error.message || '业务服务暂不可用'), { status: response.status, code: error.code })
+    throw Object.assign(new Error(error.message || '业务服务暂不可用'), { status: response.status, code: error.code, batchId: error.batchId })
   }
   return response.status === 204 ? null : response.json()
 }

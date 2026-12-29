@@ -1,0 +1,138 @@
+.obs {
+  --gutter: 26px;
+  button { gap: 6px; justify-content: center; }
+  button:disabled { cursor: not-allowed; opacity: .55; }
+  select, input, textarea {
+    font: inherit;
+    font-size: 13px;
+    color: var(--ink);
+    appearance: auto;
+    padding: 0 10px;
+    height: 36px;
+    border-radius: 7px;
+    border: 1px solid #d5deeb;
+    background: white;
+    min-width: 0;
+  }
+  select:hover, input:hover, textarea:hover { border-color: #82a6e9; }
+  .actions, .dialog-head, .summary, .numbers { display: flex; align-items: center; gap: 10px; }
+  .actions { flex-wrap: wrap; }
+  .actions input[type=number] { width: 102px; }
+  .muted, small { color: var(--muted); font-size: 13px; }
+  .muted { margin-top: 6px; }
+  small { display: block; font-weight: 400; font-size: 12px; }
+  .link { color: var(--blue); }
+  .link:hover { text-decoration: underline; }
+  .primary, .outline {
+    border: 1px solid var(--blue);
+    border-radius: 8px;
+    padding: 0 16px;
+    height: 38px;
+    font-weight: 500;
+  }
+  .primary { background: var(--blue); color: white; }
+  .primary:enabled:hover { background: #174dbe; }
+  .outline { border-color: #cbdaf3; color: var(--blue); }
+  .outline:enabled:hover { background: #f0f6ff; }
+  .import-grid {
+    display: grid;
+    grid-template-columns: minmax(300px, 1fr) minmax(220px, 1.7fr) auto;
+    gap: 26px;
+    align-items: center;
+    padding: 0 var(--gutter) 26px;
+  }
+  .import-grid select { display: block; margin-top: 6px; width: 100%; }
+  .import-grid .primary { height: 42px; padding-inline: 24px; }
+  .drop {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    padding: 20px;
+    min-height: 96px;
+    color: var(--blue);
+    background: #f6f9ff;
+    border: 1px dashed #99b9ef;
+    border-radius: 10px;
+    overflow-wrap: anywhere;
+  }
+  .drop small { margin-top: 4px; }
+  .drop.chosen { border-color: #39b7a3; color: #007866; background: #f1fcf9; }
+  .drop:hover, .drop:focus-within { border-color: var(--blue); background: #eef4ff; }
+  .drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .empty { display: grid; justify-items: center; gap: 9px; padding: 52px 0; color: var(--muted); }
+  .empty .el-icon { color: #96afd2; }
+  th, td { padding-inline: clamp(10px, 1.4vw, 22px); }
+  td { height: 56px; }
+  tr > :first-child { padding-left: var(--gutter); }
+  tr > :last-child { padding-right: var(--gutter); }
+  td:last-child button { margin-left: auto; }
+  .filename { text-overflow: ellipsis; overflow: hidden; max-width: 220px; }
+  .raw { max-width: 200px; white-space: normal; overflow-wrap: anywhere; }
+  .readings th { height: 55px; }
+  .readings td { height: 48px; }
+  .readings th, .readings td { padding-inline: 12px; }
+  .el-pagination { justify-content: flex-end; padding: 16px var(--gutter); border-top: 1px solid var(--stroke); }
+  .summary { padding: 0 var(--gutter) 18px; justify-content: space-between; }
+  .summary h2, dialog p { overflow-wrap: anywhere; }
+  .numbers { gap: 0; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .numbers div { padding-inline: 26px; border-left: 1px solid var(--stroke); }
+  .numbers strong { display: block; font-size: 22px; color: var(--ink); }
+  .numbers small { display: inline; font-size: 14px; }
+  .badge { padding: 4px 10px; border-radius: 6px; font-size: 13px; white-space: nowrap; }
+  .feedback { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px var(--gutter); font-size: 13px; }
+  .feedback.error { background: #fff2ef; }
+  .feedback button { color: var(--blue); }
+  .READY { color: #007465; background: #e7f8f4; }
+  .DEGRADED { color: #995400; background: #fff5e3; }
+  .BLOCKED, .REJECTED { color: #b52c32; background: #fff1f0; }
+  .error, .numbers .error { color: #bd3239; }
+  dialog { color: inherit; width: min(430px, 94%); border: 0; border-radius: 16px; padding: 26px; }
+  dialog::backdrop { background: #10254366; }
+  .dialog-head { justify-content: space-between; }
+  dialog label { display: grid; gap: 6px; margin-top: 18px; }
+  dialog textarea { resize: vertical; height: auto; padding-block: 8px; }
+  dialog .actions { margin-top: 24px; justify-content: flex-end; }
+  @media(max-width: 1050px) {
+    .wrap, .summary { flex-wrap: wrap; }
+    .import-grid { gap: 16px; }
+    .import-grid .primary { padding-inline: 12px; }
+  }
+  @media(max-width: 790px) {
+    --gutter: 15px;
+    .import-grid { grid-template-columns: 1fr; padding-bottom: 16px; gap: 12px; }
+    .drop { min-height: 80px; padding: 14px; }
+    .summary { display: grid; }
+    .numbers { justify-content: space-between; }
+    .numbers div { border: 0; padding: 0; }
+    .actions { gap: 6px; }
+    .times { display: grid; grid-template-columns: 1fr auto auto; width: 100%; }
+    .times input[type=datetime-local] { width: 100%; grid-column: 1/-1; }
+    .times span { display: none; }
+    .times button { grid-row: 1; grid-column: 2; }
+    .times .link { grid-column: 3; padding-inline: 8px; }
+    .el-pagination { justify-content: center; padding-inline: 3px; }
+    .el-pagination .el-pagination__total { display: none; }
+    th, td { font-size: 13px; }
+    tr > :last-child { background: white; position: sticky; right: 0; box-shadow: -4px 0 8px #182f5208; }
+    thead tr > :last-child { background: #f5f8fc; }
+    .readonly tr > :last-child { position: static; }
+    .batches, .batches tbody { display: block; }
+    .batches thead { display: none; }
+    .batches tr {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      align-items: center;
+      padding: 14px var(--gutter);
+      border-top: 1px solid var(--stroke);
+      row-gap: 10px;
+    }
+    .batches tr > td { padding: 0; border: 0; height: auto; text-align: left; }
+    .batches td:first-child, .batches td:nth-child(3) { grid-column: span 2; }
+    .batches td:nth-child(7) { grid-area: 1 / 3; text-align: right; }
+    .batches tr > td:last-child { grid-column: 1/-1; position: static; box-shadow: none; background: transparent; }
+    .batches td[data-label]::before { display: block; content: attr(data-label); color: var(--muted); font-size: 12px; }
+    .filename { max-width: 36vw; }
+  }
+}
