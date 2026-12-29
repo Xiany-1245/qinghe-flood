@@ -8,10 +8,6 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    // 工作台样本来自一期模型的输入和检验结果。
-    fs: {
-      allow: ['.', '../results/event4_validation.csv', '../flood-engine/src/test/resources/events/event4.csv'],
-    },
     proxy: {
       '/api': backend,
       '/health': backend,

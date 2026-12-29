@@ -131,7 +131,6 @@ tbody tr:hover { background: #eff6ff; }
 }
 @media(max-width:930px) {
   nav .el-icon { display: none; }
-  nav:has(a:nth-child(5)) { gap: 3px; }
   .brand { font-size: 17px; }
   .mini { display: none; }
   .hero-body { padding-block: 30px 62px; }
@@ -195,7 +194,6 @@ tbody tr:hover { background: #eff6ff; }
 }
 @media(max-width: 480px) {
   nav:has(a:nth-child(4)) .el-icon { display: none; }
-  nav:has(a:nth-child(5)) a { font-size: 13px; padding-inline: 1px; }
 }
 @media(max-width:370px) {
   .tools button[title="切换全屏"] { display: none; }
@@ -206,23 +204,35 @@ tbody tr:hover { background: #eff6ff; }
   .download { padding-inline: 6px; }
   .metric { padding-inline: 10px; }
 }
-@media(max-width: 1400px) {
-  nav:has(a:nth-child(6)) { gap: 10px; }
-  .topbar:has(nav a:nth-child(6)) .tools span, .topbar:has(nav a:nth-child(6)) .tools .el-icon:not(:first-child) { display: none; }
+
+.more { gap: 6px; height: 100%; color: #50617a; font-size: 15px; }
+.more.active, .more:hover { color: var(--blue); }
+.extra-menu a { gap: 10px; padding: 10px; color: var(--ink); border-radius: 6px; }
+.extra-menu a:hover, .extra-menu .router-link-active { color: var(--blue); background: #eef4ff; }
+.topbar { white-space: nowrap; }
+@media(max-width: 1270px) {
+  .tools span, .tools button .el-icon:not(:first-child) { display: none; }
+  nav { gap: 12px; }
 }
-@media(min-width: 741px) and (max-width: 1030px) {
-  nav:has(a:nth-child(6)) .el-icon { display: none; }
-  nav:has(a:nth-child(6)) a { font-size: 14px; padding-inline: 1px; }
-  .topbar:has(nav a:nth-child(6)) { gap: 8px; }
+@media(max-width: 1030px) {
+  nav .el-icon { display: none; }
+  nav a, .more { font-size: 14px; padding-inline: 0; }
+  .topbar { gap: 8px; }
+}
+@media(max-width: 840px) {
+  .tools button[title="切换全屏"] { display: none; }
+  .tools { gap: 13px; }
+  .topbar { gap: 0; }
 }
 @media(max-width: 740px) {
-  nav:has(a:nth-child(6)) { gap: 0; }
-  nav:has(a:nth-child(6)) .el-icon { display: none; }
+  nav { gap: 0; }
+  .more { padding-bottom: 5px; }
 }
-@media(max-width: 410px) {
-  nav:has(a:nth-child(6)) a { font-size: 12px; padding-inline: 0; }
+@media(max-width: 430px) {
+  .tools button[title="检查服务连接"] { display: none; }
+  nav a, .more { font-size: 13px; }
 }
-@media(max-width: 340px) {
-  nav:has(a:nth-child(6)) { flex-wrap: wrap; height: 68px; }
-  nav:has(a:nth-child(6)) a { width: 33%; height: 34px; justify-content: center; }
+@media(max-width: 345px) {
+  nav a, .more { font-size: 12px; }
+  .tools .account { padding-left: 8px; }
 }

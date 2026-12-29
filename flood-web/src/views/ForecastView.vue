@@ -106,6 +106,14 @@ onUnmounted(() => {
       <ForecastReview v-if="task.kind === 'BUSINESS' && task.points?.length" :task="task"
                       :scheme="schemeName(schemes, task.schemeId)" @refresh="refresh(task.taskId)" />
       <ForecastResult v-if="task.points?.length" :task="task" :warning="basin?.thresholds.warnQ" />
+      <section v-if="task.points?.length" class="work panel-title">
+        <h2>关联数据</h2>
+        <div class="controls">
+          <RouterLink :to="{path:'/rainfall',query:{batch:task.batchId}}">站点雨情</RouterLink>
+          <RouterLink :to="{path:'/records',query:{task:task.taskId}}">时段明细</RouterLink>
+          <RouterLink v-if="task.severity && task.severity !== 'NORMAL'" to="/warnings">预警中心</RouterLink>
+        </div>
+      </section>
       <ReplayPanel v-if="canStart && task.points?.length" :task="task" :schemes="schemes" :purpose="event?.purpose" />
       <section class="panel-title wrap provenance">
         <div class="actions">

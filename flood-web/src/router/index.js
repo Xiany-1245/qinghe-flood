@@ -4,13 +4,13 @@ import { DataLine, Setting, Timer, Bell, Warning, SetUp, Pouring, Tickets, Monit
 import { user, restoreUser } from '../api'
 
 export const roles = { FORECASTER: '预报员', LEADER: '值班长', ADMIN: '管理员' }
-const forecast = { roles: ['FORECASTER', 'LEADER'], sample: true }
+const forecast = { roles: ['FORECASTER', 'LEADER'] }
 const pages = [
-  { path: '/', name: '洪水预报', icon: DataLine, meta: { roles: forecast.roles }, component: () => import('../views/ForecastView.vue') },
-  { path: '/products', name: '预报产品', icon: Collection, meta: { roles: forecast.roles }, component: () => import('../views/ProductsView.vue') },
+  { path: '/', name: '洪水预报', icon: DataLine, meta: forecast, component: () => import('../views/ForecastView.vue') },
+  { path: '/products', name: '预报产品', icon: Collection, meta: forecast, component: () => import('../views/ProductsView.vue') },
   { path: '/rainfall', name: '站点雨情', icon: Pouring, meta: forecast, component: () => import('../views/RainfallView.vue') },
   { path: '/records', name: '时段明细', icon: Tickets, meta: forecast, component: () => import('../views/RecordsView.vue') },
-  { path: '/observations', name: '观测数据', icon: DataAnalysis, meta: { roles: forecast.roles }, component: () => import('../views/ObservationsView.vue') },
+  { path: '/observations', name: '观测数据', icon: DataAnalysis, meta: forecast, component: () => import('../views/ObservationsView.vue') },
   { path: '/monitor', name: '系统监控', icon: Monitor, meta: { roles: ['ADMIN'] }, component: () => import('../views/MonitorView.vue') },
   { path: '/versions', name: '模型方案', icon: SetUp, meta: { roles: ['FORECASTER', 'ADMIN'] }, component: () => import('../views/VersionsView.vue') },
   { path: '/warnings', name: '预警中心', icon: Warning, meta: { roles: ['FORECASTER', 'LEADER'] }, component: () => import('../views/WarningsView.vue') },

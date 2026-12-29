@@ -1,13 +1,18 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import MessageBell from './components/MessageBell.vue'
 import { ElIcon, ElPopover } from 'element-plus'
-import { FullScreen, Calendar, Download, Clock, Connection, ArrowDown, UserFilled, SwitchButton } from '@element-plus/icons-vue'
+import { FullScreen, Grid, Connection, ArrowDown, UserFilled, SwitchButton } from '@element-plus/icons-vue'
 import { menu, roles } from './router'
-import { downloadSample, points } from './data/sample'
 import { getHealth, logout, user } from './api'
 
 const state = ref('')
+const more = ref()
+const primary = computed(() => user.value?.role === 'ADMIN'
+  ? ['/monitor', '/versions', '/jobs', '/users']
+  : ['/', '/observations', '/warnings', '/products'])
+const tabs = computed(() => primary.value.map(path => menu.value.find(p => p.path === path)))
+const extras = computed(() => menu.value.filter(p => p.path !== '/messages' && !primary.value.includes(p.path)))
 
 async function checkHealth() {
   state.value = '检查中…'
@@ -31,9 +36,21 @@ function fullscreen() {
           青河流域洪水预报系统
         </RouterLink>
         <nav aria-label="主导航">
-          <RouterLink v-for="page in menu.filter(p => p.path !== '/messages')" :key="page.path" :to="page.path">
+          <RouterLink v-for="page in tabs" :key="page.path" :to="page.path">
             <ElIcon :size="18"><component :is="page.icon" /></ElIcon>{{ page.name }}
           </RouterLink>
+          <ElPopover ref="more" placement="bottom-end" trigger="click" :width="174">
+            <template #reference>
+              <button class="more" :class="{ active: extras.some(p=>p.path===$route.path) }">
+                <ElIcon><Grid /></ElIcon>更多<ElIcon><ArrowDown /></ElIcon>
+              </button>
+            </template>
+            <div class="extra-menu">
+              <RouterLink v-for="page in extras" :key="page.path" :to="page.path" @click="more.hide()">
+                <ElIcon><component :is="page.icon" /></ElIcon>{{ page.name }}
+              </RouterLink>
+            </div>
+          </ElPopover>
         </nav>
         <div class="tools">
           <MessageBell />
@@ -70,21 +87,10 @@ function fullscreen() {
     <template v-else>
       <div class="hero">
         <div class="shell hero-body">
-          <div v-if="$route.meta.sample">
-            <h1>青河水文站 <span>历史样本</span></h1>
-            <div class="meta">
-              <span>第 4 场洪水</span>
-              <span><ElIcon><Calendar /></ElIcon>{{ points[0].time }} — {{ points.at(-1).time }}</span>
-              <span><ElIcon><Clock /></ElIcon>6 小时间隔</span>
-            </div>
-          </div>
-          <div v-else>
+          <div>
             <h1>{{ $route.name }}</h1>
             <div class="meta">{{ roles[user.role] }} · {{ user.displayName }}</div>
           </div>
-          <button v-if="$route.meta.sample && user.role === 'FORECASTER'" class="download" @click="downloadSample($route.path === '/rainfall')">
-            <ElIcon :size="17"><Download /></ElIcon>导出全场数据
-          </button>
         </div>
       </div>
       <main class="shell"><RouterView /></main>

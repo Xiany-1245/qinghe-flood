@@ -15,7 +15,7 @@ const columns = computed(() => [
   ['observed', '实测流量', 'm³/s'],
   ['simulated', '模拟流量', 'm³/s'],
   ['error', '流量误差', 'm³/s'],
-].filter(([key]) => key !== 'rainfall' || props.rows[0]?.rainfall != null))
+].filter(([key]) => key !== 'rainfall' || Object.hasOwn(props.rows[0] || {}, 'rainfall')))
 const sortKey = ref('time')
 const ascending = ref(true)
 const maxError = computed(() => Math.max(...props.rows.map(p => Math.abs(p.error))) || 1)
@@ -56,7 +56,7 @@ const visible = computed(() => {
       <tbody>
         <tr v-for="p in visible" :key="p.time" :class="{ peak: p === peak }">
           <td>{{ p.time.slice(0, 10) }}<span class="hour">{{ p.time.slice(11) }}</span><small v-if="p === peak">洪峰</small></td>
-          <td v-if="p.rainfall != null">{{ p.rainfall.toFixed(1) }}</td>
+          <td v-if="'rainfall' in p">{{ p.rainfall?.toFixed(1) ?? '—' }}</td>
           <td>{{ p.observed?.toFixed(2) ?? '—' }}</td>
           <td class="sim">{{ p.simulated.toFixed(2) }}</td>
           <td>{{ p.error > 0 ? '+' : '' }}{{ p.error?.toFixed(2) ?? '—' }}</td>
