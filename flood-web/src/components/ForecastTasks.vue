@@ -101,7 +101,7 @@ onUnmounted(() => {
             <td data-label="起报">{{ dateTime(row.forecastAt) }}</td>
             <td data-label="创建">{{ dateTime(row.createdAt) }}</td>
             <td data-label="洪峰">{{ row.peakQ?.toFixed(2) ?? '—' }}</td>
-            <td><span class="tag" :class="row.status">{{ statuses[row.status] }}</span></td>
+            <td><span class="tag" :class="row.status">{{ row.kind !== 'BUSINESS' && row.status === 'READY' ? '已完成' : statuses[row.status] }}</span></td>
             <td><RouterLink :to="{ query: { task: row.taskId } }">
               {{ row.kind === 'BUSINESS' && row.status === todo ? (todo === 'REVIEW' ? '去审核' : '核对结果') : '查看详情' }}
             </RouterLink></td>

@@ -8,6 +8,7 @@ import { query, dateTime } from '../api/observations'
 import { kinds, options, statuses, pending, schemeName } from '../api/forecasts'
 import ForecastStart from '../components/ForecastStart.vue'
 import ForecastTasks from '../components/ForecastTasks.vue'
+import ReplayPanel from '../components/ReplayPanel.vue'
 import ForecastReview from '../components/ForecastReview.vue'
 import ForecastResult from '../components/ForecastResult.vue'
 import './forecast.css'
@@ -68,7 +69,7 @@ onUnmounted(() => {
   <div class="hero">
     <div class="shell hero-body forecast-head">
       <div>
-        <h1>{{ title }} <span v-if="task">#{{ task.taskId }} · {{ statuses[task.status] }}</span></h1>
+        <h1>{{ title }} <span v-if="task">#{{ task.taskId }} · {{ task.kind !== 'BUSINESS' && task.status === 'READY' ? '已完成' : statuses[task.status] }}</span></h1>
         <div v-if="task" class="meta">
           <span>{{ event?.code }} · {{ kinds[task.kind] }}</span>
           <span>{{ dateTime(task.forecastAt) }} 起报</span>
@@ -95,7 +96,7 @@ onUnmounted(() => {
     </section>
     <section v-else-if="pending(task)" class="placeholder" role="status">
       <ElIcon :size="34" class="is-loading"><Loading /></ElIcon>
-      <h2>任务 #{{ task.taskId }} · {{ statuses[task.status] }}</h2>
+      <h2>任务 #{{ task.taskId }} · {{ task.kind !== 'BUSINESS' && task.status === 'READY' ? '已完成' : statuses[task.status] }}</h2>
       计算完成后将自动显示结果
     </section>
     <template v-else>
@@ -105,6 +106,7 @@ onUnmounted(() => {
       <ForecastReview v-if="task.kind === 'BUSINESS' && task.points?.length" :task="task"
                       :scheme="schemeName(schemes, task.schemeId)" @refresh="refresh(task.taskId)" />
       <ForecastResult v-if="task.points?.length" :task="task" :warning="basin?.thresholds.warnQ" />
+      <ReplayPanel v-if="canStart && task.points?.length" :task="task" :schemes="schemes" :purpose="event?.purpose" />
       <section class="panel-title wrap provenance">
         <div class="actions">
           <RouterLink :to="{ path: '/observations', query: { batch: task.batchId } }">观测批次 #{{ task.batchId }}</RouterLink>

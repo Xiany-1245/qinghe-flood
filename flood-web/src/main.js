@@ -5,6 +5,7 @@ import 'element-plus/theme-chalk/el-pagination.css'
 import 'element-plus/theme-chalk/el-popper.css'
 import 'element-plus/theme-chalk/el-popover.css'
 import './style.css'
+import './work.css'
 import App from './App.vue'
 import router from './router'
 
