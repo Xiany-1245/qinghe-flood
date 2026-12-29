@@ -70,7 +70,7 @@ public interface ForecastMapper {
     void audit(long id, Long actor, String action, String reason, String detail);
 
     @Select("""
-            SELECT id FROM forecast_task WHERE status='QUEUED' AND kind='BUSINESS' ORDER BY id LIMIT 1
+            SELECT id FROM forecast_task WHERE status='QUEUED' ORDER BY id LIMIT 1
             """)
     Long next();
 
@@ -117,6 +117,9 @@ public interface ForecastMapper {
     int count(@Param("q") ForecastQuery query);
     ForecastDetail taskSummary(long id);
     ForecastDetail detail(long id);
+
+    @Select("SELECT kind='BUSINESS' FROM forecast_task WHERE id=#{id}")
+    boolean isBusiness(long id);
 
     @Select("SELECT point_at,simulated_q,reference_q FROM forecast_point WHERE task_id=#{id} ORDER BY point_at")
     List<Point> points(long id);

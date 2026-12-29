@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 
 import java.util.List;
@@ -45,16 +46,18 @@ public class ForecastWorker {
             List<Double> reference = json.readValue(snapshot.evaluation(), new TypeReference<>() {});
             var result = calculate(id, input);
             if (result == null) {
-                results.fail(id, "连续三次模型计算失败");
+                results.fail(id, "FORECAST_FAILED", "连续三次模型计算失败");
             } else {
                 results.save(id, snapshot, result.points(), reference);
             }
+        } catch (HttpClientErrorException.NotFound ex) {
+            results.fail(id, "MODEL_ARTIFACT_MISSING", "模型服务未提供原模型版本，无法继续计算");
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            results.fail(id, "计算中断");
+            results.fail(id, "FORECAST_FAILED", "计算中断");
         } catch (JsonProcessingException | RuntimeException ex) {
             log.error("预报任务 {} 处理失败", id, ex);
-            results.fail(id, "快照读取或结果入库失败");
+            results.fail(id, "FORECAST_FAILED", "快照读取或结果入库失败");
         }
     }
 
@@ -65,6 +68,7 @@ public class ForecastWorker {
             long start = System.nanoTime();
             SimulationResult result = null;
             String reason = null;
+            HttpClientErrorException.NotFound missing = null;
             try {
                 result = model.simulate("forecast-" + id + "-" + attempt, input);
                 if (result.status() == SimulationResult.Status.FAILED) {
@@ -72,12 +76,17 @@ public class ForecastWorker {
                 }
             } catch (RestClientException | TimeoutException ex) {
                 reason = ex.getMessage();
+                if (ex instanceof HttpClientErrorException.NotFound error
+                        && error.getResponseBodyAsString().contains("MODEL_VERSION_UNAVAILABLE")) {
+                    missing = error;
+                }
             }
             boolean success = result != null && result.status() == SimulationResult.Status.SUCCEEDED;
             var detail = Map.of("attempt", attempt, "elapsedMs", (System.nanoTime() - start) / 1_000_000,
                     "success", success);
             if (reason != null && reason.length() > 512) reason = reason.substring(0, 512);
             forecasts.audit(id, null, "MODEL_ATTEMPT", reason, json.writeValueAsString(detail));
+            if (missing != null) throw missing;
             if (success) return result;
         }
         return null;

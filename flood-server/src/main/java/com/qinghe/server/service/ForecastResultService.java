@@ -33,7 +33,7 @@ public class ForecastResultService {
         forecasts.finish(id, peak, json.writeValueAsString(metrics(points, peak)));
 
         // 用起报时的阈值判级并发送内部提醒。
-        if (peak.simulatedQ() >= snapshot.warnQ()) {
+        if (peak.simulatedQ() >= snapshot.warnQ() && forecasts.isBusiness(id)) {
             boolean high = peak.simulatedQ() >= snapshot.guaranteeQ();
             forecasts.warn(id, high ? "GUARANTEE" : "ALERT");
             forecasts.notifyUsers(id, "WARNING", "LEADER", high ? "保证流量预警" : "警戒预警",
@@ -66,10 +66,11 @@ public class ForecastResultService {
     }
 
     @Transactional
-    public void fail(long id, String message) {
+    public void fail(long id, String code, String message) {
         forecasts.fail(id);
-        var error = ApiError.of("FORECAST_FAILED", message);
+        var error = ApiError.of(code, message);
         forecasts.audit(id, null, "FORECAST_FAILED", message, json.valueToTree(error).toString());
+        if (!forecasts.isBusiness(id)) return;
         forecasts.notifyUsers(id, "FAILED", "ADMIN", "预报计算失败", "预报任务 " + id + "：" + message);
     }
 }

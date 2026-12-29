@@ -4,7 +4,7 @@
     <sql id="summary">
         t.id task_id, t.kind, t.status, t.batch_id, t.scheme_id, b.event_id, t.source_id, t.run_id,
         t.created_at, t.forecast_at, t.finished_at, t.peak_q, t.peak_at, p.product_no,
-        IF(t.peak_q IS NULL, NULL, COALESCE(w.severity, 'NORMAL')) severity
+        IF(t.kind != 'BUSINESS' OR t.peak_q IS NULL, NULL, COALESCE(w.severity, 'NORMAL')) severity
     </sql>
 
     <sql id="tasks">

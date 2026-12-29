@@ -28,13 +28,18 @@ public class VersionService {
     @Setter
     private Map<String, String> artifacts;
 
+    // 核对模型版本和部署制品。
+    public boolean available(String version, String artifact) {
+        return artifacts != null && version != null && artifact != null && artifact.equals(artifacts.get(version));
+    }
+
     public PageResult<ModelVersion> models(int page, int size) {
         return new PageResult<>(mapper.models((page - 1L) * size, size), page, size, mapper.modelCount());
     }
 
     public ModelVersion register(long actor, String key, VersionRequest.Model input) {
         return audit.write(actor, key, "MODEL_REGISTER", input.versionCode(), null, input, ModelVersion.class, () -> {
-            if (!input.artifactRef().equals(artifacts.get(input.versionCode()))) {
+            if (!available(input.versionCode(), input.artifactRef())) {
                 throw new ResponseStatusException(NOT_FOUND, "部署配置中没有该模型制品");
             }
             mapper.addModel(input);

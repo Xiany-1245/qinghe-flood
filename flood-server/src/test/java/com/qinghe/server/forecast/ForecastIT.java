@@ -198,4 +198,69 @@ class ForecastIT {
         assertEquals("REJECTED", mapper.detail(id).getStatus());
         assertEquals("核对雨量", mapper.detail(id).getRejectionReason());
     }
+
+    private JsonNode experiment(long id, String action, String key, Long target, int statusCode) throws Exception {
+        var request = post("/api/v1/forecasts/{id}/{action}", id, action)
+                .header("Authorization", token).header("Idempotency-Key", key);
+        if (target != null) {
+            request.contentType("application/json").content(json.writeValueAsBytes(Map.of("targetSchemeId", target)));
+        }
+        var response = mvc.perform(request).andExpect(status().is(statusCode)).andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray());
+    }
+
+    @Test
+    void replayOriginalSnapshot() throws Exception {
+        String key = UUID.randomUUID().toString();
+        long original = submit(key, "2023-08-27T00:00:00+08:00", 202);
+        worker.run(original);
+        var snapshot = mapper.snapshot(original);
+        var points = mapper.points(original);
+
+        // 修改当前雨量后，重算仍应使用原快照。
+        db.update("UPDATE observation SET rain_mm=rain_mm+5 WHERE batch_id=?", batch);
+        var receipt = experiment(original, "replay", key, null, 202);
+        long id = receipt.get("taskId").asLong();
+        assertNotEquals(original, id);
+        assertEquals("REPLAY", receipt.get("kind").asText());
+        assertEquals(receipt, experiment(original, "replay", key, null, 202));
+        assertEquals(snapshot, mapper.snapshot(id));
+        worker.run(id);
+        assertEquals(points, mapper.points(id));
+        assertEquals(points, mapper.points(original));
+        assertNull(mapper.detail(id).getSeverity());
+        mvc.perform(get("/api/v1/forecasts/{id}/differences", id).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.differenceCount").value(0))
+                .andExpect(jsonPath("$.points.length()").value(40));
+        review(id, "submit", token, key, null, 409);
+        var denied = experiment(original, "compare", key, scheme, 422);
+        assertEquals("VALIDATION_EVENT_LOCKED", denied.get("code").asText());
+    }
+
+    @Test
+    void compareCalibrationParameters() throws Exception {
+        long event = db.queryForObject("SELECT id FROM flood_event WHERE code='event1'", Long.class);
+        var file = Path.of("../flood-engine/src/test/resources/events/event1.csv");
+        batch = imports.importCsv(event, "event1.csv", Files.readAllBytes(file)).batchId();
+        String key = UUID.randomUUID().toString();
+        long original = submit(key, "2023-06-22T00:00:00+08:00", 202);
+        worker.run(original);
+        long target = db.queryForObject("SELECT id FROM scheme WHERE code='QH-INITIAL' AND status='TRIAL' LIMIT 1",
+                Long.class);
+        experiment(original, "compare", key, scheme, 409);
+        var receipt = experiment(original, "compare", key, target, 202);
+        long id = receipt.get("taskId").asLong();
+        assertEquals("COMPARE", receipt.get("kind").asText());
+        var before = json.readTree(mapper.snapshot(original).input());
+        var after = json.readTree(mapper.snapshot(id).input());
+        assertEquals(before.get("observations"), after.get("observations"));
+        assertEquals(before.get("initialState"), after.get("initialState"));
+        assertNotEquals(before.get("parameters"), after.get("parameters"));
+        worker.run(id);
+        mvc.perform(get("/api/v1/forecasts/{id}/differences", id).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.differenceCount").value(org.hamcrest.Matchers.greaterThan(0)));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM warning WHERE task_id=?", Integer.class, id));
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM inbox WHERE event_key IN (?,?)",
+                Integer.class, "WARNING:" + id, "FAILED:" + id));
+    }
 }
