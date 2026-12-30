@@ -1,4 +1,5 @@
 :root {
+  scrollbar-gutter: stable;
   --ink: #172944;
   --muted: #65758c;
   --blue: #205edb;
@@ -45,7 +46,7 @@ nav .router-link-active:after { content: ""; position: absolute; bottom: 0; inse
 h1 { font-size: 31px; gap: 14px; letter-spacing: 1.5px; }
 h1 span { font-size: 12px; font-weight: 500; letter-spacing: .6px; background: #ffffff1f; border: 1px solid #ffffff4f; border-radius: 5px; padding: 2px 9px; }
 .meta { margin-top: 12px; color: #f0f6ff; }
-.meta span { gap: 8px; line-height: 1; }
+.meta span { gap: 8px; }
 .meta span + span { margin-left: 16px; padding-left: 16px; border-left: 1px solid #ffffff59; }
 .meta .el-icon { font-size: 16px; }
 .download { gap: 9px; background: #fff; color: #174895; border: 1px solid #ffffff8a; font-weight: 600; font-size: 14px; border-radius: 8px; padding: 10px 17px; box-shadow: 0 2px 8px #08295226; }
