@@ -1,0 +1,37 @@
+name: Qinghe CI
+'on': [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      COMPOSE_PROJECT_NAME: qinghe-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: 检查接口路由、前端脚本和 Compose
+        run: |
+          find flood-web/src ci -name '*.js' -o -name '*.mjs' | xargs -n1 node --check
+          node ci/routes.mjs
+          docker compose --profile ci config --quiet
+      - name: 构建镜像并启动独立测试环境
+        run: |
+          docker compose --profile ci build
+          docker compose up -d
+          curl --retry 25 --retry-delay 2 --retry-all-errors -fsS http://127.0.0.1:18088/health
+      - name: 运行单元测试、水量平衡、四场回归和接口测试
+        run: docker compose --profile ci run --rm --no-deps tests
+      - name: 验证观测导入、签发、通知和原样重算
+        run: |
+          npm install --prefix ci --no-save --no-package-lock playwright@1.56.1
+          ci/node_modules/.bin/playwright install --with-deps chromium
+          node ci/flow.mjs
+      - name: 清理本次测试环境
+        if: always()
+        run: docker compose --profile ci down -v

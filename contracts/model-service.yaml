@@ -1,0 +1,979 @@
+openapi: 3.0.3
+info:
+  title: 青河流域洪水预报系统 · 模型服务
+  version: 1.0.0-draft.1
+  description: 仅供业务服务调用，服务令牌与用户 JWT 隔离。受理后轮询计算编号，不接受实测流量。
+servers:
+- url: http://localhost:8081
+  description: 本地联调，端口可配置
+security:
+- serviceAuth: []
+tags:
+- name: 健康检查
+  description: 存活与就绪检查，仅暴露最少信息。
+- name: 新安江模型
+  description: 独立部署的内部服务。幂等键由调用方按任务和尝试序号生成。
+paths:
+  /health:
+    get:
+      tags:
+      - 健康检查
+      summary: 检查服务就绪状态
+      operationId: modelHealth
+      x-roles:
+      - PUBLIC
+      x-srs:
+      - IF-05
+      - MON-01
+      description: 不可用返回 503。详细诊断仅在业务服务管理员接口提供。
+      security: []
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: UP
+                checkedAt: '2026-12-28T07:30:00+08:00'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /internal/v1/simulations:
+    post:
+      tags:
+      - 新安江模型
+      summary: 提交一次完整场次的模拟
+      operationId: startSimulation
+      x-roles:
+      - SERVICE
+      x-srs:
+      - IF-03
+      - DATA-01
+      - FC-02
+      - FC-04
+      - REP-02
+      - ARCH-01
+      description: 映射到 FloodModel.simulate。时间严格递增，间隔等于 stepHours。面积以 km² 计，雨量和蒸发量以 mm 计。仅接受声明字段。请求不含实测流量。
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulationInput'
+            example:
+              modelVersion: xaj-a64808c
+              basin:
+                areaKm2: 2000
+                stepHours: 6
+              parameters:
+                K: 0.7
+                WUM: 17.5
+                WLM: 57.10138384895046
+                WDM: 30.02132861127229
+                C: 0.15889995731600332
+                B: 0.35718567869585593
+                IM: 0.003125
+                SM: 15.390625
+                EX: 0.6363311561156101
+                KI: 0.15624999999999994
+                KG: 0.1778541455301785
+                CS: 0.6507636789350362
+                CI: 0.6551477478274824
+                CG: 0.9365625000000003
+                KE: 11.886001668707706
+                X: 0.19157146611165746
+              initialState:
+                WU: 20.0
+                WL: 13.2
+                WD: 0.0
+                S: 25.0
+                QS: 0.5
+                QI: 3.0
+                QG: 6.0
+              observations:
+              - time: '2023-08-27T00:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.743
+              - time: '2023-08-27T06:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.735
+              - time: '2023-08-27T12:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.735
+              - time: '2023-08-27T18:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.743
+              - time: '2023-08-28T00:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.74
+              - time: '2023-08-28T06:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.726
+              - time: '2023-08-28T12:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.726
+              - time: '2023-08-28T18:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.74
+              - time: '2023-08-29T00:00:00+08:00'
+                rainMm: 18.0
+                emMm: 0.736
+              - time: '2023-08-29T06:00:00+08:00'
+                rainMm: 32.0
+                emMm: 1.717
+              - time: '2023-08-29T12:00:00+08:00'
+                rainMm: 40.0
+                emMm: 1.717
+              - time: '2023-08-29T18:00:00+08:00'
+                rainMm: 15.0
+                emMm: 0.736
+              - time: '2023-08-30T00:00:00+08:00'
+                rainMm: 6.0
+                emMm: 0.732
+              - time: '2023-08-30T06:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.708
+              - time: '2023-08-30T12:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.708
+              - time: '2023-08-30T18:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.732
+              - time: '2023-08-31T00:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.728
+              - time: '2023-08-31T06:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.698
+              - time: '2023-08-31T12:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.698
+              - time: '2023-08-31T18:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.728
+              - time: '2023-09-01T00:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.724
+              - time: '2023-09-01T06:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.689
+              - time: '2023-09-01T12:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.689
+              - time: '2023-09-01T18:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.724
+              - time: '2023-09-02T00:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.72
+              - time: '2023-09-02T06:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.679
+              - time: '2023-09-02T12:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.679
+              - time: '2023-09-02T18:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.72
+              - time: '2023-09-03T00:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.715
+              - time: '2023-09-03T06:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.669
+              - time: '2023-09-03T12:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.669
+              - time: '2023-09-03T18:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.715
+              - time: '2023-09-04T00:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.711
+              - time: '2023-09-04T06:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.659
+              - time: '2023-09-04T12:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.659
+              - time: '2023-09-04T18:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.711
+              - time: '2023-09-05T00:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.707
+              - time: '2023-09-05T06:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.649
+              - time: '2023-09-05T12:00:00+08:00'
+                rainMm: 0.0
+                emMm: 1.649
+              - time: '2023-09-05T18:00:00+08:00'
+                rainMm: 0.0
+                emMm: 0.707
+      responses:
+        '202':
+          description: 已受理，按返回的编号查询进度
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationReceipt'
+              example:
+                simulationId: 901
+                status: QUEUED
+          headers:
+            Location:
+              description: 任务查询地址
+              schema:
+                type: string
+                example: /internal/v1/simulations/901
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          description: 请求的模型制品不可用，禁止改用其他版本。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: MODEL_VERSION_UNAVAILABLE
+                message: 请求的模型制品不可用，禁止改用其他版本。
+                traceId: qh-trace-0001
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          description: 时间间隔或参数组合无效，或包含未声明的字段。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: MODEL_INPUT_INVALID
+                message: 时间间隔或参数组合无效，或包含未声明的字段。
+                traceId: qh-trace-0001
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /internal/v1/simulations/{simulationId}:
+    get:
+      tags:
+      - 新安江模型
+      summary: 查询模拟进度及逐时段流量
+      operationId: getSimulation
+      x-roles:
+      - SERVICE
+      x-srs:
+      - IF-03
+      - DATA-01
+      - FC-02
+      - FC-04
+      - REP-02
+      - ARCH-01
+      description: 完成时 SUCCEEDED 必含 points，时刻及数量与请求一一对应，流量单位 m³/s。失败时 FAILED 必含 error。处理中均省略。内部结果仅用于本次交接，长期留存由业务服务负责。
+      parameters:
+      - in: path
+        name: simulationId
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 901
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationStatus'
+              example:
+                simulationId: 901
+                status: SUCCEEDED
+                modelVersion: xaj-a64808c
+                points:
+                - time: '2023-08-27T00:00:00+08:00'
+                  simulatedQ: 7.910200082949967
+                - time: '2023-08-27T06:00:00+08:00'
+                  simulatedQ: 7.844381019103238
+                - time: '2023-08-27T12:00:00+08:00'
+                  simulatedQ: 7.280625860455348
+                - time: '2023-08-27T18:00:00+08:00'
+                  simulatedQ: 6.59124860867748
+                - time: '2023-08-28T00:00:00+08:00'
+                  simulatedQ: 5.927640209049404
+                - time: '2023-08-28T06:00:00+08:00'
+                  simulatedQ: 5.340321809500955
+                - time: '2023-08-28T12:00:00+08:00'
+                  simulatedQ: 4.836725426038864
+                - time: '2023-08-28T18:00:00+08:00'
+                  simulatedQ: 4.408111415885958
+                - time: '2023-08-29T00:00:00+08:00'
+                  simulatedQ: 6.9833518634087905
+                - time: '2023-08-29T06:00:00+08:00'
+                  simulatedQ: 37.8392927393699
+                - time: '2023-08-29T12:00:00+08:00'
+                  simulatedQ: 131.29598185494342
+                - time: '2023-08-29T18:00:00+08:00'
+                  simulatedQ: 311.4159086418404
+                - time: '2023-08-30T00:00:00+08:00'
+                  simulatedQ: 407.0080512723139
+                - time: '2023-08-30T06:00:00+08:00'
+                  simulatedQ: 406.6644055948543
+                - time: '2023-08-30T12:00:00+08:00'
+                  simulatedQ: 342.1316609018418
+                - time: '2023-08-30T18:00:00+08:00'
+                  simulatedQ: 266.19081037963787
+                - time: '2023-08-31T00:00:00+08:00'
+                  simulatedQ: 198.76895288460378
+                - time: '2023-08-31T06:00:00+08:00'
+                  simulatedQ: 145.26909362841695
+                - time: '2023-08-31T12:00:00+08:00'
+                  simulatedQ: 105.23796773620319
+                - time: '2023-08-31T18:00:00+08:00'
+                  simulatedQ: 76.29709153742041
+                - time: '2023-09-01T00:00:00+08:00'
+                  simulatedQ: 55.80441319075783
+                - time: '2023-09-01T06:00:00+08:00'
+                  simulatedQ: 41.465459652056055
+                - time: '2023-09-01T12:00:00+08:00'
+                  simulatedQ: 31.484414396098053
+                - time: '2023-09-01T18:00:00+08:00'
+                  simulatedQ: 24.533039876808026
+                - time: '2023-09-02T00:00:00+08:00'
+                  simulatedQ: 19.662552527653435
+                - time: '2023-09-02T06:00:00+08:00'
+                  simulatedQ: 16.21063136979817
+                - time: '2023-09-02T12:00:00+08:00'
+                  simulatedQ: 13.722185329185656
+                - time: '2023-09-02T18:00:00+08:00'
+                  simulatedQ: 11.887957297085066
+                - time: '2023-09-03T00:00:00+08:00'
+                  simulatedQ: 10.49939935281752
+                - time: '2023-09-03T06:00:00+08:00'
+                  simulatedQ: 9.416586133028112
+                - time: '2023-09-03T12:00:00+08:00'
+                  simulatedQ: 8.545900153693534
+                - time: '2023-09-03T18:00:00+08:00'
+                  simulatedQ: 7.824753250217912
+                - time: '2023-09-04T00:00:00+08:00'
+                  simulatedQ: 7.211243126120284
+                - time: '2023-09-04T06:00:00+08:00'
+                  simulatedQ: 6.6772092116508235
+                - time: '2023-09-04T12:00:00+08:00'
+                  simulatedQ: 6.20359973437557
+                - time: '2023-09-04T18:00:00+08:00'
+                  simulatedQ: 5.777395228997563
+                - time: '2023-09-05T00:00:00+08:00'
+                  simulatedQ: 5.389572703010196
+                - time: '2023-09-05T06:00:00+08:00'
+                  simulatedQ: 5.033761816511327
+                - time: '2023-09-05T12:00:00+08:00'
+                  simulatedQ: 4.705359323370263
+                - time: '2023-09-05T18:00:00+08:00'
+                  simulatedQ: 4.400946013815242
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+components:
+  securitySchemes:
+    serviceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: ServiceToken
+      description: 部署时注入内部调用凭据。
+  schemas:
+    ApiError:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 输入不符合约束。
+        traceId:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: qh-trace-0001
+        field:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: schemeId
+        batchId:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 5
+      required:
+      - code
+      - message
+      - traceId
+    XajParameters:
+      type: object
+      additionalProperties: false
+      properties:
+        K:
+          type: number
+          format: double
+          example: 0.7
+          minimum: 0
+        WUM:
+          type: number
+          format: double
+          example: 17.5
+          minimum: 0
+        WLM:
+          type: number
+          format: double
+          example: 57.10138384895046
+          minimum: 0
+        WDM:
+          type: number
+          format: double
+          example: 30.02132861127229
+          minimum: 0
+        C:
+          type: number
+          format: double
+          example: 0.15889995731600332
+          minimum: 0
+        B:
+          type: number
+          format: double
+          example: 0.35718567869585593
+          minimum: 0
+        IM:
+          type: number
+          format: double
+          example: 0.003125
+          minimum: 0
+        SM:
+          type: number
+          format: double
+          example: 15.390625
+          minimum: 0
+        EX:
+          type: number
+          format: double
+          example: 0.6363311561156101
+          minimum: 0
+        KI:
+          type: number
+          format: double
+          example: 0.15624999999999994
+          minimum: 0
+        KG:
+          type: number
+          format: double
+          example: 0.1778541455301785
+          minimum: 0
+        CS:
+          type: number
+          format: double
+          example: 0.6507636789350362
+          minimum: 0
+        CI:
+          type: number
+          format: double
+          example: 0.6551477478274824
+          minimum: 0
+        CG:
+          type: number
+          format: double
+          example: 0.9365625000000003
+          minimum: 0
+        KE:
+          type: number
+          format: double
+          example: 11.886001668707706
+          minimum: 0
+        X:
+          type: number
+          format: double
+          example: 0.19157146611165746
+          minimum: 0
+      required:
+      - K
+      - WUM
+      - WLM
+      - WDM
+      - C
+      - B
+      - IM
+      - SM
+      - EX
+      - KI
+      - KG
+      - CS
+      - CI
+      - CG
+      - KE
+      - X
+      description: 完整的 16 项参数。按一期约束联合校验，KI + KG 不超过 1，KE 和 X 应与时段长度匹配。
+    InitialState:
+      type: object
+      additionalProperties: false
+      properties:
+        WU:
+          type: number
+          format: double
+          example: 20.0
+          minimum: 0
+          description: 单位为 mm
+        WL:
+          type: number
+          format: double
+          example: 13.2
+          minimum: 0
+          description: 单位为 mm
+        WD:
+          type: number
+          format: double
+          example: 0.0
+          minimum: 0
+          description: 单位为 mm
+        S:
+          type: number
+          format: double
+          example: 25.0
+          minimum: 0
+          description: 单位为 mm
+        QS:
+          type: number
+          format: double
+          example: 0.5
+          minimum: 0
+          description: 单位为 m³/s
+        QI:
+          type: number
+          format: double
+          example: 3.0
+          minimum: 0
+          description: 单位为 m³/s
+        QG:
+          type: number
+          format: double
+          example: 6.0
+          minimum: 0
+          description: 单位为 m³/s
+      required:
+      - WU
+      - WL
+      - WD
+      - S
+      - QS
+      - QI
+      - QG
+      description: 七项初始状态
+    Health:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - UP
+          - DOWN
+          example: UP
+        checkedAt:
+          type: string
+          format: date-time
+          example: '2026-12-28T07:30:00+08:00'
+      required:
+      - status
+      - checkedAt
+    WeatherPoint:
+      type: object
+      additionalProperties: false
+      properties:
+        time:
+          type: string
+          format: date-time
+          example: '2023-08-27T00:00:00+08:00'
+        rainMm:
+          type: number
+          format: double
+          example: 0
+          minimum: 0
+        emMm:
+          type: number
+          format: double
+          example: 0.743
+          minimum: 0
+      required:
+      - time
+      - rainMm
+      - emMm
+    SimulationPoint:
+      type: object
+      additionalProperties: false
+      properties:
+        time:
+          type: string
+          format: date-time
+          example: '2023-08-27T00:00:00+08:00'
+        simulatedQ:
+          type: number
+          format: double
+          example: 7.910200082949967
+          minimum: 0
+      required:
+      - time
+      - simulatedQ
+    BasinInput:
+      type: object
+      additionalProperties: false
+      properties:
+        areaKm2:
+          type: number
+          format: double
+          example: 2000
+          minimum: 0
+          exclusiveMinimum: true
+        stepHours:
+          type: integer
+          format: int32
+          minimum: 1
+          example: 6
+      required:
+      - areaKm2
+      - stepHours
+    SimulationInput:
+      type: object
+      additionalProperties: false
+      properties:
+        modelVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+          example: xaj-a64808c
+        basin:
+          $ref: '#/components/schemas/BasinInput'
+        parameters:
+          $ref: '#/components/schemas/XajParameters'
+        initialState:
+          $ref: '#/components/schemas/InitialState'
+        observations:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeatherPoint'
+          minItems: 1
+          example:
+          - time: '2023-08-27T00:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.743
+          - time: '2023-08-27T06:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.735
+          - time: '2023-08-27T12:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.735
+          - time: '2023-08-27T18:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.743
+          - time: '2023-08-28T00:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.74
+          - time: '2023-08-28T06:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.726
+          - time: '2023-08-28T12:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.726
+          - time: '2023-08-28T18:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.74
+          - time: '2023-08-29T00:00:00+08:00'
+            rainMm: 18.0
+            emMm: 0.736
+          - time: '2023-08-29T06:00:00+08:00'
+            rainMm: 32.0
+            emMm: 1.717
+          - time: '2023-08-29T12:00:00+08:00'
+            rainMm: 40.0
+            emMm: 1.717
+          - time: '2023-08-29T18:00:00+08:00'
+            rainMm: 15.0
+            emMm: 0.736
+          - time: '2023-08-30T00:00:00+08:00'
+            rainMm: 6.0
+            emMm: 0.732
+          - time: '2023-08-30T06:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.708
+          - time: '2023-08-30T12:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.708
+          - time: '2023-08-30T18:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.732
+          - time: '2023-08-31T00:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.728
+          - time: '2023-08-31T06:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.698
+          - time: '2023-08-31T12:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.698
+          - time: '2023-08-31T18:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.728
+          - time: '2023-09-01T00:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.724
+          - time: '2023-09-01T06:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.689
+          - time: '2023-09-01T12:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.689
+          - time: '2023-09-01T18:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.724
+          - time: '2023-09-02T00:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.72
+          - time: '2023-09-02T06:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.679
+          - time: '2023-09-02T12:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.679
+          - time: '2023-09-02T18:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.72
+          - time: '2023-09-03T00:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.715
+          - time: '2023-09-03T06:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.669
+          - time: '2023-09-03T12:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.669
+          - time: '2023-09-03T18:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.715
+          - time: '2023-09-04T00:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.711
+          - time: '2023-09-04T06:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.659
+          - time: '2023-09-04T12:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.659
+          - time: '2023-09-04T18:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.711
+          - time: '2023-09-05T00:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.707
+          - time: '2023-09-05T06:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.649
+          - time: '2023-09-05T12:00:00+08:00'
+            rainMm: 0.0
+            emMm: 1.649
+          - time: '2023-09-05T18:00:00+08:00'
+            rainMm: 0.0
+            emMm: 0.707
+      required:
+      - modelVersion
+      - basin
+      - parameters
+      - initialState
+      - observations
+    SimulationReceipt:
+      type: object
+      additionalProperties: false
+      properties:
+        simulationId:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 901
+        status:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+          example: QUEUED
+      required:
+      - simulationId
+      - status
+    SimulationStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        simulationId:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 901
+        status:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+          example: SUCCEEDED
+        modelVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+          example: xaj-a64808c
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/SimulationPoint'
+          minItems: 1
+        error:
+          $ref: '#/components/schemas/ApiError'
+      required:
+      - simulationId
+      - status
+      - modelVersion
+      oneOf:
+      - properties:
+          status:
+            enum:
+            - QUEUED
+            - RUNNING
+        not:
+          anyOf:
+          - required:
+            - points
+          - required:
+            - error
+      - properties:
+          status:
+            enum:
+            - SUCCEEDED
+        required:
+        - points
+        not:
+          required:
+          - error
+      - properties:
+          status:
+            enum:
+            - FAILED
+        required:
+        - error
+        not:
+          required:
+          - points
+  parameters:
+    Key:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 同一次请求重发沿用此键。新操作使用新键，同键异参返回 409。
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 80
+        example: qh-demo-20261228-001
+        pattern: ^[A-Za-z0-9._:-]{1,80}$
+  responses:
+    Error400:
+      description: 请求格式错误或缺少必填项。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: BAD_REQUEST
+            message: 请求格式错误或缺少必填项。
+            traceId: qh-trace-0001
+    Error401:
+      description: 凭据缺失、无效或已过期。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: UNAUTHENTICATED
+            message: 凭据缺失、无效或已过期。
+            traceId: qh-trace-0001
+    Error403:
+      description: 当前身份没有此操作权限。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: FORBIDDEN
+            message: 当前身份没有此操作权限。
+            traceId: qh-trace-0001
+    Error404:
+      description: 记录不存在或不可见。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: NOT_FOUND
+            message: 记录不存在或不可见。
+            traceId: qh-trace-0001
+    Error409:
+      description: 资源状态冲突或同一幂等键对应不同输入。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: CONFLICT
+            message: 资源状态冲突或同一幂等键对应不同输入。
+            traceId: qh-trace-0001
+    Error500:
+      description: 服务内部错误。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: INTERNAL_ERROR
+            message: 服务内部错误。
+            traceId: qh-trace-0001
+    Error503:
+      description: 依赖暂时不可用。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: UNAVAILABLE
+            message: 依赖暂时不可用。
+            traceId: qh-trace-0001

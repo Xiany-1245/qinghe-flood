@@ -1,0 +1,81 @@
+x-env: &app-env
+  TZ: Asia/Shanghai
+  QINGHE_DB_HOST: mysql
+  QINGHE_MODEL_URL: http://model:8081
+  QINGHE_DEMO_ENABLED: "true"
+  QINGHE_DEMO_FORECASTER: "${DEMO_PASSWORD:-123456}"
+  QINGHE_DEMO_LEADER: "${DEMO_PASSWORD:-123456}"
+  QINGHE_DEMO_ADMIN: "${DEMO_PASSWORD:-123456}"
+
+services:
+  keys:
+    image: alpine:3.22
+    volumes: [rootkey:/rootkey, appkeys:/appkeys, modelkey:/keys]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        for key in /rootkey/password /appkeys/db /appkeys/jwt /keys/model; do
+          if [ ! -s "$$key" ]; then head -c 32 /dev/urandom | base64 > "$$key"; fi
+        done
+        chmod 444 /rootkey/password /appkeys/db
+  mysql:
+    image: mysql:8.4
+    depends_on:
+      keys: {condition: service_completed_successfully}
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_DATABASE: qinghe_flood
+      MYSQL_USER: qinghe_app
+      MYSQL_ROOT_PASSWORD_FILE: /rootkey/password
+      MYSQL_PASSWORD_FILE: /appkeys/db
+    volumes:
+      - data:/var/lib/mysql
+      - rootkey:/rootkey:ro
+      - appkeys:/appkeys:ro
+      - ./deploy/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./deploy/seed-basin.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /appkeys/db) mysql -h127.0.0.1 -uqinghe_app qinghe_flood -e 'SELECT id FROM flood_event LIMIT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+  model:
+    build: {context: ., target: model}
+    depends_on:
+      keys: {condition: service_completed_successfully}
+    volumes: [modelkey:/keys:ro]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+  server:
+    build: {context: ., target: server}
+    environment: *app-env
+    volumes: [modelkey:/keys:ro, appkeys:/appkeys:ro]
+    depends_on:
+      mysql: {condition: service_healthy}
+      model: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+  web:
+    build: {context: ., target: web}
+    depends_on:
+      server: {condition: service_healthy}
+    ports: ["127.0.0.1:${WEB_PORT:-18088}:80"]
+  tests:
+    profiles: [ci]
+    build: {context: ., target: tests}
+    environment: *app-env
+    volumes: [modelkey:/keys:ro, appkeys:/appkeys:ro]
+    depends_on:
+      server: {condition: service_healthy}
+volumes:
+  data: {}
+  rootkey: {}
+  appkeys: {}
+  modelkey: {}

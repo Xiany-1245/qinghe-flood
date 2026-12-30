@@ -19,3 +19,6 @@ Thumbs.db
 # 本地环境配置
 .env
 application-local.yml
+
+# CI 浏览器测试依赖
+ci/node_modules/
